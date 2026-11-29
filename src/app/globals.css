@@ -23,7 +23,7 @@
   --color-on-background: #1b1c1a;
   --color-inverse-surface: #30312f;
   --color-inverse-on-surface: #f2f0ed;
-  --color-outline: #7b766f;
+  --color-outline: #6b665f; /* darkened from #7b766f for 4.5:1 text contrast (WCAG AA) */
   --color-outline-variant: #ccc6bd;
   --color-hairline: #efece6;
 
@@ -111,6 +111,11 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
+  }
+  /* Visible keyboard focus everywhere (IS 5568 / WCAG 2.4.7) */
+  :focus-visible {
+    outline: 2px solid var(--color-blush-deep);
+    outline-offset: 2px;
   }
 }
 

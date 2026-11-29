@@ -102,7 +102,7 @@ function Field({
   return (
     <label className="block">
       <span className="label-caps text-on-surface-variant">{label}</span>
-      <span className="mt-2 flex h-12 items-center gap-3 rounded-lg border border-transparent bg-surface-container-low px-4 focus-within:border-champagne">
+      <span className="mt-2 flex h-12 items-center gap-3 rounded-lg border border-transparent bg-surface-container-low px-4 focus-within:border-blush-deep focus-within:ring-1 focus-within:ring-blush-deep">
         <Icon name={icon} size={18} className="text-outline" />
         <input
           required

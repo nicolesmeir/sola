@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import Link from "next/link";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -39,7 +40,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-full flex flex-col bg-background font-sans text-body-md text-on-surface">
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-full bg-primary-container px-5 py-3 text-label-md text-white focus:not-sr-only focus:fixed focus:top-4 focus:left-4"
+        >
+          Skip to main content
+        </a>
         {children}
+        <footer className="px-margin-mobile py-6 text-center text-body-sm text-on-surface-variant lg:px-margin">
+          <Link href="/accessibility" className="underline underline-offset-[3px] hover:text-blush-deep">
+            Accessibility statement
+          </Link>
+        </footer>
       </body>
     </html>
   );
