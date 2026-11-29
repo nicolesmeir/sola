@@ -19,7 +19,7 @@ export default function WelcomePage() {
         </Link>
       </header>
 
-      <main className="flex items-center justify-center pt-13 pb-19 md:pb-20">
+      <main id="main" tabIndex={-1} className="outline-none flex items-center justify-center pt-13 pb-19 md:pb-20">
         <section
           aria-labelledby="welcome-title"
           className="w-full max-w-[780px] text-center"
@@ -50,11 +50,11 @@ export default function WelcomePage() {
               <span>GET STARTED</span>
               <Icon name="arrow_forward" size={16} className="justify-self-end" />
             </Link>
-            <p className="mt-5 text-[11px] font-light text-outline">
+            <p className="mt-5 text-[11px] text-on-surface-variant">
               Already have an account?{" "}
               <Link
                 href="/login"
-                className="text-on-surface-variant underline underline-offset-[3px]"
+                className="text-on-surface underline underline-offset-[3px]"
               >
                 Log in
               </Link>

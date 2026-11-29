@@ -17,7 +17,7 @@ export default function OnboardingLayout({ children }: LayoutProps<"/onboarding"
           </p>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-margin-mobile pb-space-xl lg:px-margin">
+      <main id="main" tabIndex={-1} className="outline-none mx-auto w-full max-w-[1440px] flex-1 px-margin-mobile pb-space-xl lg:px-margin">
         {children}
       </main>
     </div>

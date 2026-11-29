@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { QUESTIONS, type QuestionnaireAnswers, type Question, type QuestionOption } from "@/lib/style/questions";
 import { saveQuestionnaire } from "@/app/onboarding/actions";
@@ -18,6 +18,17 @@ export function Questionnaire({ initial, mode, onSaved }: Props) {
   const [answers, setAnswers] = useState<QuestionnaireAnswers>(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+
+  // Announce the new question to screen-reader and keyboard users when the step changes.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    headingRef.current?.focus();
+  }, [index]);
 
   const q = QUESTIONS[index];
   const picked = answers[q.id] ?? [];
@@ -54,6 +65,7 @@ export function Questionnaire({ initial, mode, onSaved }: Props) {
         </div>
         <div className="mt-3 h-px w-full bg-surface-variant">
           <div
+            aria-hidden="true"
             className="h-0.5 -translate-y-px bg-secondary transition-all duration-500"
             style={{ width: `${((index + 1) / QUESTIONS.length) * 100}%` }}
           />
@@ -63,16 +75,21 @@ export function Questionnaire({ initial, mode, onSaved }: Props) {
       {/* Heading */}
       <header className="mx-auto mt-space-lg max-w-2xl text-center">
         <p className="label-caps flex items-center justify-center gap-3 text-secondary">
-          <span className="h-px w-6 bg-secondary/50" />
+          <span aria-hidden="true" className="h-px w-6 bg-secondary/50" />
           Curation Profile
-          <span className="h-px w-6 bg-secondary/50" />
+          <span aria-hidden="true" className="h-px w-6 bg-secondary/50" />
         </p>
-        <h1 className="mt-4 font-serif text-headline-lg-mobile md:text-headline-lg">{q.title}</h1>
-        <p className="mt-3 text-body-md font-light text-on-surface-variant">{q.subtitle}</p>
+        <h1 id="question-title" ref={headingRef} tabIndex={-1} className="mt-4 font-serif outline-none text-headline-lg-mobile md:text-headline-lg">{q.title}</h1>
+        <p id="question-subtitle" className="mt-3 text-body-md font-light text-on-surface-variant">{q.subtitle}</p>
       </header>
 
       {/* Options */}
-      <div className="mt-space-lg">
+      <div
+        role={q.multiple ? "group" : "radiogroup"}
+        aria-labelledby="question-title"
+        aria-describedby="question-subtitle"
+        className="mt-space-lg"
+      >
         <Options question={q} picked={picked} onToggle={toggle} />
       </div>
 
@@ -185,6 +202,7 @@ function OptionCard({
       }`}
     >
       <span
+        aria-hidden="true"
         className={`absolute top-4 right-4 z-10 flex h-6 w-6 md:top-5 md:right-5 md:h-7 md:w-7 items-center justify-center rounded-full ${
           on ? "bg-primary-container text-white" : "border border-white/80 bg-white/60"
         }`}

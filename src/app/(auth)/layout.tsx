@@ -9,7 +9,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           <span className="text-[8px] font-medium tracking-[0.2em] text-secondary">ATELIER</span>
         </Link>
       </header>
-      <main className="flex flex-1 items-center justify-center py-12">{children}</main>
+      <main id="main" tabIndex={-1} className="outline-none flex flex-1 items-center justify-center py-12">{children}</main>
     </div>
   );
 }
