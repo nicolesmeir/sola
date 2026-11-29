@@ -35,6 +35,8 @@ export type ClothingItem = {
   style_tags: string[];
   season: Season | null;
   formality: Formality | null;
+    /** Optional price in USD; display with formatPrice / <Price /> ("$24.50"). */
+  price: number | null;
   ai_confidence: number | null;
   user_corrected: boolean;
   created_at: string;

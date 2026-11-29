@@ -1,0 +1,3 @@
+-- Optional price per clothing item (USD), shown formatted with a "$" sign.
+alter table public.clothing_items
+  add column price numeric(10, 2) check (price is null or price >= 0);
