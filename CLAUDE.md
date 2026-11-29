@@ -48,7 +48,7 @@ Keep this flow fast and working end-to-end at all times — it's what the pilot 
 
 ## Data model (starting point)
 - **User** — id, email, auth info, created_at
-- **ClothingItem** — id, user_id, image_url, (processed/background-removed image_url), category (top, bottom, dress, outerwear, shoes, bag, accessory…), color(s), optional tags (style, season, formality), ai_confidence, user_corrected (bool)
+optional tags (style, season, formality), optional price (USD, `numeric(10,2)`, nullable; always display with a `$` via `formatPrice` in `src/lib/price.ts` / `<Price />` in `src/components/wardrobe/Price.tsx`), ai_confidence
 - **StyleProfile** — user_id, questionnaire answers, inspiration image URLs, AI-derived summary (styles, palettes, typical combinations)
 - **Outfit** — id, user_id, item_ids[], occasion, request text, explanation, collage_url, created_at, selected (bool)
 - **ChatMessage** — id, user_id, role, content, linked outfit_ids
