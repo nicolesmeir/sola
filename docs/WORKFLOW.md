@@ -15,6 +15,7 @@
 3. Before opening the PR, run the full gate:
    ```bash
    npm run check     # lint → typecheck → unit tests → build → E2E regression → security checks
+   npm run test:db:neon -w backend   # if the change touches backend/
    ```
    Then run `/security-review` in Claude Code and work through [SECURITY_REVIEW.md](SECURITY_REVIEW.md)
 4. Push and open a PR into `dev` using the template. CI must be green.
@@ -25,6 +26,7 @@
 | Kind | Where | Command |
 |---|---|---|
 | Unit | `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts` (Vitest) | `npm test` |
+| Database | `backend/src/**/*.db.test.ts` (Vitest on real Postgres: migrations, restricted app role, cross-account isolation). Each test file gets its own throwaway schema and role | CI: automatic. Locally: `npm run test:db:neon -w backend` (temporary Neon branch from `dev`, deleted afterwards) |
 | E2E regression | `e2e/*.spec.ts` (Playwright, desktop + Pixel 7 viewports, axe WCAG 2.0 AA checks, backend API checks) | `npm run build && npm run test:e2e` |
 
 - E2E starts local production builds of the frontend (:3100) and backend (:4100). To run it against a deployed **dev** environment: `E2E_BASE_URL=https://<dev-url> npm run test:e2e`. The backend specs are skipped there, because the backend is private. Never point it at production.

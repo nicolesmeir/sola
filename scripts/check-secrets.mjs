@@ -18,6 +18,7 @@ const PATTERNS = [
   ["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
 ];
 
+// Marker that skips one line: "check-secrets: allow test-only" (for throwaway CI credentials only).
 const SKIP = [/^package-lock\.json$/, /\.(png|jpe?g|webp|gif|ico|woff2?)$/i, /^scripts\/check-secrets\.mjs$/];
 
 const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
@@ -37,6 +38,8 @@ for (const file of files) {
     continue; // deleted in the working tree
   }
   text.split("\n").forEach((line, i) => {
+    // A deliberate test-only credential can be marked on its own line. Reviewers should check every use.
+    if (line.includes("check-secrets: allow test-only")) return;
     for (const [name, re] of PATTERNS) if (re.test(line)) problems.push(`${file}:${i + 1}: possible ${name}`);
   });
 }

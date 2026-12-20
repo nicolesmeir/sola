@@ -69,15 +69,23 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 - `frontend/`: the Next.js app (all pages, components, design tokens, Server Actions). Paths below starting `src/` are inside `frontend/`.
 - `backend/`: Node + TypeScript API (Hono). It currently only serves `GET /health`. Auth, data access, storage and AI move here during the migration.
 - `e2e/` + `playwright.config.ts`: E2E regression suite for the whole app (starts both workspaces)
-- `supabase/`: current DB schema (being replaced by Neon migrations in `backend/`)
+- `backend/db/migrations/`: Neon Postgres schema (append-only SQL files) + `backend/db/grants.sql` (runtime role rights)
+- `supabase/`: old Supabase schema, still used by the frontend until the auth switch-over (`feat/backend-auth`). Deleted after that
 - `scripts/`, `docs/`, `.github/`: secret scan, workflow and security docs, CI
 
-**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Until those steps land, the frontend still talks to Supabase directly as described below.
+**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Done: the Neon schema, migration runner, restricted app role and data-access layer (`feat/neon-db`). Until `feat/backend-auth` lands, the frontend still talks to Supabase as described below.
+
+## Database (Neon)
+- Neon project `sola` (`solitary-boat-81786119`, aws-us-east-2, Postgres 18, Free plan). Branches: `production` (Railway production, real pilot users only) and `dev` (Railway dev + local development, test data only). **Never point local tools, tests or scripts at `production`, and never copy production data into `dev` or tests.**
+- Two roles per branch: `neondb_owner` runs migrations only (`DATABASE_URL_MIGRATIONS`, direct connection). The backend runs as `sola_app` (`DATABASE_URL`, pooled), which is created with SQL, not the Neon console, so it has no `neon_superuser`. It can read and write rows but can't change the schema or read `events`/metric views.
+- Better Auth tables (`user`, `session`, `account`, `verification`, `rateLimit`) use UUID ids, and app tables reference `"user"(id)`. Email verification is **off** for the pilot (user decision, 2026-12-20).
+- **No row-level security.** Per-user isolation is the backend's job: all queries go through `backend/src/db/repos/*`, take the user id from the verified session, and are covered by cross-account isolation tests (`*.db.test.ts`). Add an isolation test for every new table or repo function.
+- Migrations are append-only: never edit an applied file (the runner refuses), add a new `NNNN_name.sql`. Grants for new tables go in `db/grants.sql`.
 
 ## Tech stack
 - Frontend: Next.js 16 (App Router, TypeScript, `frontend/src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
 - Backend: currently Next.js Server Actions in `frontend/`. Moving to the `backend/` Hono API, which the frontend will reach at `/api/*` through a rewrite over Railway private networking
-- Database / storage: Supabase Postgres with RLS on every table; private Storage buckets `wardrobe` and `inspiration`, paths `{user_id}/{uuid}.jpg`, shown via signed URLs. Schema in `supabase/migrations/`. (→ Neon + Railway Buckets)
+- Database / storage: today the frontend still uses Supabase Postgres + private Storage buckets `wardrobe`/`inspiration` (`supabase/migrations/`). Target: Neon Postgres via `pg` in `backend/` (see **Database (Neon)**), and Railway Buckets with keys `wardrobe/{user_id}/{uuid}.jpg`, shown via short-lived signed URLs
 - Auth: Supabase Auth (email + password) via `@supabase/ssr` (`src/lib/supabase/`). (→ Better Auth in `backend/`)
 - AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
 - AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
@@ -97,10 +105,13 @@ Run from the repo root. Each script runs in both workspaces.
 - `npm test`: unit tests (Vitest; `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts`)
 - `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA). Needs `npm run build` first and, once only, `npx playwright install chromium`
 - `npm run security` — `npm audit` (prod deps) + secret scan
-- `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security
+- `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security. Also run `npm run test:db:neon -w backend` before a PR that touches `backend/`
 - `npm run build`: production build of both workspaces
 - Add a dependency: `npm install <pkg> -w frontend` (or `-w backend`)
-- Database: paste `supabase/migrations/*.sql` into the Supabase SQL editor in order
+- `npm run db:migrate -w backend`: apply pending migrations to the database in `backend/.env` (the Neon `dev` branch). `npm run migrate -w backend` runs the built version (Railway pre-deploy)
+- `npm run db:create-app-role -w backend`: create `sola_app` (or rotate its password), apply grants, and write its pooled `DATABASE_URL` to `backend/.env`
+- `npm run test:db -w backend`: database tests against `TEST_DATABASE_URL` (CI runs them on a Postgres 18 service). Locally: `npm run test:db:neon -w backend` creates a temporary Neon branch from `dev`, runs them, and deletes it
+- Old Supabase schema (frontend, until the auth switch-over): `supabase/migrations/*.sql`
 
 ## Git workflow (lecturer requirement)
 - `main` = production and `dev` = integration. Both are protected and change only through PRs.

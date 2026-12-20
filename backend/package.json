@@ -4,20 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db": "vitest run -c vitest.db.config.mts",
+    "test:db:neon": "node --env-file-if-exists=.env scripts/test-db-neon.mjs",
+    "migrate": "node dist/db/migrate-cli.js",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx src/db/migrate-cli.ts",
+    "db:create-app-role": "node --env-file-if-exists=.env --import tsx src/db/create-app-role.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "hono": "^5.0.3"
+    "hono": "^5.0.3",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "eslint": "^9.39.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
