@@ -1,8 +1,14 @@
 import { serve } from "@hono/node-server";
-import { app } from "./app.js";
+import { createApp } from "./app.js";
+import { createAuth } from "./auth.js";
+import { loadConfig } from "./config.js";
+import { getPool } from "./db/pool.js";
 
-const port = Number(process.env.PORT) || 4000;
+const config = loadConfig();
+const db = getPool();
+const auth = createAuth({ db, secret: config.BETTER_AUTH_SECRET, baseURL: config.BETTER_AUTH_URL });
+const app = createApp({ auth, db, trustedOrigin: new URL(config.BETTER_AUTH_URL).origin });
 
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: app.fetch, port: config.PORT }, (info) => {
   console.log(`SOLA backend listening on http://localhost:${info.port}`);
 });

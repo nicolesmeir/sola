@@ -7,8 +7,8 @@ See [PRD.md](PRD.md) for the full product requirements.
 ## Tech stack
 
 - **Frontend (`frontend/`):** Next.js (App Router, TypeScript) + Tailwind CSS
-- **Backend (`backend/`):** Node + TypeScript API (Hono). It currently only has a health check; the app's logic moves here step by step
-- **Accounts, database, image storage:** Supabase for now. Moving to Neon, Better Auth and Railway storage
+- **Backend (`backend/`):** Node + TypeScript API (Hono): accounts and login (Better Auth), profile and onboarding
+- **Database:** Neon Postgres. **Photo storage:** Railway Buckets (coming with the wardrobe feature)
 - **AI:** Anthropic Claude API
 
 ## Project layout
@@ -18,7 +18,7 @@ frontend/   Next.js web app: pages, components, Quiet Atelier design
 backend/    API server
 e2e/        End-to-end regression tests (Playwright)
 backend/db/ Neon database schema (migrations)
-supabase/   Old Supabase schema (until the login switch-over)
+supabase/   Legacy Supabase schema (unused, kept for reference)
 docs/       Workflow and security-review guides
 ```
 
@@ -28,18 +28,16 @@ docs/       Workflow and security-review guides
    ```bash
    npm install
    ```
-2. Copy the example environment files, then fill in your Supabase and Anthropic keys:
+2. Copy the example environment files and fill them in (see the comments inside):
    ```bash
    cp frontend/.env.example frontend/.env.local
    cp backend/.env.example backend/.env
    ```
-3. Database:
-   - **Frontend (for now):** in your Supabase project, run the SQL files in `supabase/migrations/` in order.
-   - **Backend (Neon `dev` branch, never `production`):** put the `dev` owner connection string in `backend/.env` (see `backend/.env.example`), then:
-     ```bash
-     npm run db:migrate -w backend
-     npm run db:create-app-role -w backend
-     ```
+3. Set up the database (the Neon **`dev`** branch, never `production`): put the `dev` owner connection string in `backend/.env`, then:
+   ```bash
+   npm run db:migrate -w backend
+   npm run db:create-app-role -w backend
+   ```
 4. Start the frontend and backend together:
    ```bash
    npm run dev

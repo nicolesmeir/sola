@@ -1,25 +1,29 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/supabase/server";
+import { backendFetch } from "@/lib/api/backend";
 import type { OnboardingStep } from "@/lib/types";
-import { appRedirect, isAfter, onboardingRedirect, STEP_PATH } from "./steps";
+import { appRedirect, onboardingRedirect, STEP_PATH } from "./steps";
 
 export { STEP_PATH };
 
-/** Loads the signed-in user's profile, redirecting to /login if signed out. */
+/** Where to send someone whose session cookie the backend no longer accepts (clears it, then /login). */
+export const SESSION_EXPIRED_PATH = "/session/expired";
+
+type Me = {
+  user: { name: string; email: string };
+  profile: { displayName: string | null; onboardingStep: OnboardingStep };
+};
+
+/** Loads the signed-in user's profile from the backend, redirecting if signed out. */
 export async function requireProfile() {
-  const { supabase, user } = await getUser();
-  if (!user) redirect("/login");
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, display_name, onboarding_step")
-    .eq("id", user.id)
-    .single();
+  const res = await backendFetch("/api/me");
+  if (res.status === 401) redirect(SESSION_EXPIRED_PATH);
+  if (!res.ok) throw new Error(`SOLA backend /api/me failed with ${res.status}`);
+  const me = (await res.json()) as Me;
   return {
-    supabase,
-    user,
-    displayName: (profile?.display_name as string | null) ?? null,
-    step: ((profile?.onboarding_step as OnboardingStep | undefined) ?? "style"),
+    user: me.user,
+    displayName: me.profile.displayName,
+    step: me.profile.onboardingStep,
   };
 }
 
@@ -40,14 +44,4 @@ export async function requireOnboarded() {
   const to = appRedirect(ctx.step);
   if (to) redirect(to);
   return ctx;
-}
-
-/** Moves the user forward (never backwards) in onboarding. */
-export async function advanceTo(
-  ctx: Awaited<ReturnType<typeof requireProfile>>,
-  next: OnboardingStep,
-) {
-  if (isAfter(next, ctx.step)) {
-    await ctx.supabase.from("profiles").update({ onboarding_step: next }).eq("id", ctx.user.id);
-  }
 }

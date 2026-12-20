@@ -12,7 +12,7 @@
     "dev:backend": "npm run dev -w backend",
     "lint": "npm run lint --workspaces",
     "typecheck": "npm run typecheck --workspaces && tsc -p tsconfig.json",
-    "test": "npm run test --workspaces",
+    "test": "npm run test --workspaces && node --test scripts/contracts.test.mjs",
     "build": "npm run build --workspaces",
     "test:e2e": "playwright test",
     "security": "node --test scripts/check-secrets.test.mjs && npm audit --omit=dev --audit-level=high && node scripts/check-secrets.mjs",

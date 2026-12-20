@@ -23,7 +23,9 @@ In Claude Code, on the feature branch, run `/security-review`. It reviews the br
 - [ ] No user's photos or data are used in another user's recommendations
 
 **Auth**
-- [ ] New pages and API routes check the session server-side (the proxy redirect is only a convenience)
+- [ ] New backend routes are behind `requireUser` (and `requireTrustedOrigin` for non-GET); new pages call `requireProfile()`/`requireOnboarded()` (the proxy redirect is only a convenience)
+- [ ] The frontend reaches the backend only through `lib/api/backend.ts`. No new browser→backend path, no new cookie forwarded
+- [ ] Onboarding steps advance only through step-specific endpoints that check the step's own data
 - [ ] Auth errors shown to users are friendly and don't leak internals (`friendlyAuthError`)
 
 **Input and AI output**
