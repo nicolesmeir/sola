@@ -6,9 +6,20 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 ## Tech stack
 
-- **App:** Next.js (App Router, TypeScript) + Tailwind CSS
-- **Accounts, database, image storage:** Supabase
+- **Frontend (`frontend/`):** Next.js (App Router, TypeScript) + Tailwind CSS
+- **Backend (`backend/`):** Node + TypeScript API (Hono). It currently only has a health check; the app's logic moves here step by step
+- **Accounts, database, image storage:** Supabase for now. Moving to Neon, Better Auth and Railway storage
 - **AI:** Anthropic Claude API
+
+## Project layout
+
+```
+frontend/   Next.js web app: pages, components, Quiet Atelier design
+backend/    API server
+e2e/        End-to-end regression tests (Playwright)
+supabase/   Current database schema
+docs/       Workflow and security-review guides
+```
 
 ## Run it locally
 
@@ -16,24 +27,24 @@ See [PRD.md](PRD.md) for the full product requirements.
    ```bash
    npm install
    ```
-2. Copy the example environment file, then fill in your Supabase and Anthropic keys:
+2. Copy the example environment files, then fill in your Supabase and Anthropic keys:
    ```bash
-   cp .env.example .env.local
+   cp frontend/.env.example frontend/.env.local
+   cp backend/.env.example backend/.env
    ```
 3. In your Supabase project, run the SQL files in `supabase/migrations/` in order.
-4. Start the dev server:
+4. Start the frontend and backend together:
    ```bash
    npm run dev
    ```
-5. Open http://localhost:3000.
+5. Open http://localhost:3000 (the backend health check is at http://localhost:4000/health).
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the local dev server |
-| `npm run build` | Build for production |
-| `npm run start` | Run the production build |
+| `npm run dev` | Start the frontend (:3000) and backend (:4000) dev servers |
+| `npm run build` | Build both for production |
 | `npm run lint` | Check the code with ESLint |
 | `npm run typecheck` | Check TypeScript types |
 | `npm test` | Run unit tests (Vitest) |
@@ -45,4 +56,4 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 Work on a feature branch made from `dev`, then open a pull request into `dev`. See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the branch model and the required tests, and [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) for the security review that comes before every PR.
 
-Never commit real API keys. They belong in `.env.local`, which git ignores.
+Never commit real API keys. They belong in `frontend/.env.local` and `backend/.env`, which git ignores.
