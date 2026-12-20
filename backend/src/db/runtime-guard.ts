@@ -51,19 +51,20 @@ type Privileges = {
 export async function assertRestrictedRole(db: Db): Promise<void> {
   const { rows } = await db.query<Privileges>(`
     select current_user as user,
-           r.rolsuper or r.rolcreaterole or r.rolcreatedb as superuser,
+           r.rolsuper or r.rolcreaterole or r.rolcreatedb or r.rolbypassrls or r.rolreplication as superuser,
            exists (select 1 from pg_roles a where a.rolname = 'neon_superuser'
                    and pg_has_role(current_user, a.oid, 'member')) as neon_admin,
            has_schema_privilege(current_user, current_schema(), 'CREATE') as can_create,
+           -- Owning a table, or being able to SET ROLE to its owner (even with NOINHERIT).
            exists (select 1 from pg_tables t where t.schemaname = current_schema()
-                   and t.tableowner = current_user) as owns_tables
+                   and pg_has_role(current_user, t.tableowner, 'member')) as owns_tables
       from pg_roles r where r.rolname = current_user`);
   const p = rows[0];
   const problems = [
-    p.superuser && "has superuser/createrole/createdb rights",
+    p.superuser && "has superuser/createrole/createdb/bypassrls/replication rights",
     p.neon_admin && "is a member of neon_superuser",
     p.can_create && "can create objects in the schema",
-    p.owns_tables && "owns tables",
+    p.owns_tables && "owns tables or can switch to a table owner role",
   ].filter(Boolean);
   if (problems.length) {
     throw new Error(
