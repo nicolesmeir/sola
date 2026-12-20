@@ -17,7 +17,8 @@ See [PRD.md](PRD.md) for the full product requirements.
 frontend/   Next.js web app: pages, components, Quiet Atelier design
 backend/    API server
 e2e/        End-to-end regression tests (Playwright)
-supabase/   Current database schema
+backend/db/ Neon database schema (migrations)
+supabase/   Old Supabase schema (until the login switch-over)
 docs/       Workflow and security-review guides
 ```
 
@@ -32,7 +33,13 @@ docs/       Workflow and security-review guides
    cp frontend/.env.example frontend/.env.local
    cp backend/.env.example backend/.env
    ```
-3. In your Supabase project, run the SQL files in `supabase/migrations/` in order.
+3. Database:
+   - **Frontend (for now):** in your Supabase project, run the SQL files in `supabase/migrations/` in order.
+   - **Backend (Neon `dev` branch, never `production`):** put the `dev` owner connection string in `backend/.env` (see `backend/.env.example`), then:
+     ```bash
+     npm run db:migrate -w backend
+     npm run db:create-app-role -w backend
+     ```
 4. Start the frontend and backend together:
    ```bash
    npm run dev
@@ -50,6 +57,7 @@ docs/       Workflow and security-review guides
 | `npm test` | Run unit tests (Vitest) |
 | `npm run test:e2e` | Run the end-to-end regression suite (Playwright; build first) |
 | `npm run security` | Dependency audit + secret scan |
+| `npm run test:db -w backend` | Database tests (needs `TEST_DATABASE_URL`; `test:db:neon` makes a temporary Neon branch for you) |
 | `npm run check` | Everything above, in order. Run before every pull request |
 
 ## Contributing

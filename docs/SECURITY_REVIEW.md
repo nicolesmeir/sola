@@ -6,7 +6,7 @@ SOLA stores students' clothing and inspiration photos, which are personal data. 
 | Check | Command | Also runs in CI |
 |---|---|---|
 | Dependency vulnerabilities (production deps, high or critical) | `npm audit --omit=dev --audit-level=high` | ✅ `security` job |
-| Secrets in tracked files | `node scripts/check-secrets.mjs` | ✅ `security` job |
+| Secrets in tracked files (one exact CI test credential allowed, in `ci.yml` only; the exception has its own tests) | `node scripts/check-secrets.mjs` | ✅ `security` job |
 | Secrets anywhere in git history | gitleaks | ✅ `security` job |
 | Static analysis (injection, XSS, etc.) | CodeQL | ✅ `CodeQL` workflow |
 
@@ -17,7 +17,8 @@ In Claude Code, on the feature branch, run `/security-review`. It reviews the br
 
 ## 3. Manual checklist (tick what applies to the change)
 **Per-user data isolation**: the most important rule
-- [ ] Every DB read and write is scoped to the signed-in user's id from the session, never to an id sent by the client alone
+- [ ] Every DB read and write goes through `backend/src/db/repos/*` and is scoped to the signed-in user's id from the session, never to an id sent by the client alone. New tables and repo functions have a cross-account isolation test (`*.db.test.ts`)
+- [ ] The backend connects as `sola_app` (never the owner). New tables get explicit grants in `backend/db/grants.sql`. Migrations are new files, never edits
 - [ ] Photos are stored under the owner's id and served only through short-lived signed URLs issued to the owner
 - [ ] No user's photos or data are used in another user's recommendations
 

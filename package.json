@@ -15,8 +15,9 @@
     "test": "npm run test --workspaces",
     "build": "npm run build --workspaces",
     "test:e2e": "playwright test",
-    "security": "npm audit --omit=dev --audit-level=high && node scripts/check-secrets.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e && npm run security"
+    "security": "node --test scripts/check-secrets.test.mjs && npm audit --omit=dev --audit-level=high && node scripts/check-secrets.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e && npm run security",
+    "test:db": "npm run test:db -w backend"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
