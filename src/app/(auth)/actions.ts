@@ -1,20 +1,17 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import {
+  credentialsSchema,
+  friendlyAuthError as friendly,
+  signupSchema,
+} from "@/lib/validation/auth";
 
 export type AuthState = { error?: string; info?: string } | undefined;
 
-const credentials = z.object({
-  email: z.email("Please enter a valid email address."),
-  password: z.string().min(8, "Your password needs at least 8 characters."),
-});
-
 export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {
-  const parsed = credentials
-    .extend({ name: z.string().trim().min(1, "Please tell us your first name.").max(40) })
-    .safeParse(Object.fromEntries(form));
+  const parsed = signupSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const supabase = await createClient();
@@ -31,7 +28,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
 }
 
 export async function logIn(_prev: AuthState, form: FormData): Promise<AuthState> {
-  const parsed = credentials.safeParse(Object.fromEntries(form));
+  const parsed = credentialsSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const supabase = await createClient();
@@ -44,11 +41,4 @@ export async function logOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/");
-}
-
-function friendly(message: string) {
-  if (/invalid login credentials/i.test(message)) return "That email and password don't match.";
-  if (/already registered/i.test(message)) return "An account with this email already exists — try logging in.";
-  if (/email not confirmed/i.test(message)) return "Please confirm your email first — check your inbox.";
-  return "Something went wrong. Please try again.";
 }

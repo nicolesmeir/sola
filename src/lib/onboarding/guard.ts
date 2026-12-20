@@ -1,15 +1,10 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/supabase/server";
-import { ONBOARDING_ORDER, type OnboardingStep } from "@/lib/types";
+import type { OnboardingStep } from "@/lib/types";
+import { appRedirect, isAfter, onboardingRedirect, STEP_PATH } from "./steps";
 
-export const STEP_PATH: Record<OnboardingStep, string> = {
-  style: "/onboarding/style",
-  inspiration: "/onboarding/inspiration",
-  wardrobe: "/onboarding/wardrobe",
-  review: "/onboarding/review",
-  done: "/stylist",
-};
+export { STEP_PATH };
 
 /** Loads the signed-in user's profile, redirecting to /login if signed out. */
 export async function requireProfile() {
@@ -34,17 +29,16 @@ export async function requireProfile() {
  */
 export async function requireOnboardingStep(page: OnboardingStep) {
   const ctx = await requireProfile();
-  if (ctx.step === "done") redirect("/stylist");
-  if (ONBOARDING_ORDER.indexOf(page) > ONBOARDING_ORDER.indexOf(ctx.step)) {
-    redirect(STEP_PATH[ctx.step]);
-  }
+  const to = onboardingRedirect(page, ctx.step);
+  if (to) redirect(to);
   return ctx;
 }
 
 /** App pages: unfinished users are sent back to their onboarding step. */
 export async function requireOnboarded() {
   const ctx = await requireProfile();
-  if (ctx.step !== "done") redirect(STEP_PATH[ctx.step]);
+  const to = appRedirect(ctx.step);
+  if (to) redirect(to);
   return ctx;
 }
 
@@ -53,7 +47,7 @@ export async function advanceTo(
   ctx: Awaited<ReturnType<typeof requireProfile>>,
   next: OnboardingStep,
 ) {
-  if (ONBOARDING_ORDER.indexOf(next) > ONBOARDING_ORDER.indexOf(ctx.step)) {
+  if (isAfter(next, ctx.step)) {
     await ctx.supabase.from("profiles").update({ onboarding_step: next }).eq("id", ctx.user.id);
   }
 }

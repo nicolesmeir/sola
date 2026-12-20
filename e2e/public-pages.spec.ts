@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("welcome page", () => {
+  test("shows the SOLA promise and the main actions", async ({ page }) => {
+    await page.goto("/");
+    await expect(page).toHaveTitle("SOLA — Smart Outfit & Look Assistant");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your wardrobe.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Your SOLA.");
+    await expect(page.getByText("clothes you already own")).toBeVisible();
+  });
+
+  test("Get started leads to sign up", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "GET STARTED" }).click();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expect(page.getByRole("heading", { name: "Join SOLA" })).toBeVisible();
+  });
+
+  test("Log in link leads to log in", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Log in", exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  });
+});
+
+test.describe("site chrome", () => {
+  test("footer links to the accessibility statement", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Accessibility statement" }).click();
+    await expect(page).toHaveURL(/\/accessibility$/);
+    await expect(page).toHaveTitle("Accessibility statement — SOLA");
+  });
+
+  test("skip link moves focus to the main content", async ({ page, isMobile }) => {
+    test.skip(isMobile, "keyboard navigation is a desktop concern");
+    await page.goto("/login");
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to main content" });
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main#main")).toBeFocused();
+  });
+
+  for (const path of ["/", "/login", "/signup", "/accessibility"]) {
+    test(`${path} fits the screen without sideways scrolling`, async ({ page }) => {
+      await page.goto(path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
