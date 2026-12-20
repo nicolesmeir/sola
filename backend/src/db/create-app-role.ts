@@ -12,7 +12,7 @@
  * The password is never printed.
  */
 import { randomBytes } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import pg from "pg";
 import { GRANTS_FILE } from "./migrate.js";
 
@@ -72,4 +72,5 @@ try {
 const line = `DATABASE_URL=${appUrl}`;
 env = /^DATABASE_URL=.*$/m.test(env) ? env.replace(/^DATABASE_URL=.*$/m, line) : `${env.trimEnd()}\n${line}\n`;
 await writeFile(envFile, env, { mode: 0o600 });
+await chmod(envFile, 0o600); // `mode` only applies to new files
 console.log(`Wrote DATABASE_URL for ${ROLE} to ${envFile}.`);
