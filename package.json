@@ -1,38 +1,28 @@
 {
-  "name": "sola-app",
+  "name": "sola",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run",
+    "dev": "concurrently -k -n frontend,backend -c magenta,cyan \"npm run dev -w frontend\" \"npm run dev -w backend\"",
+    "dev:frontend": "npm run dev -w frontend",
+    "dev:backend": "npm run dev -w backend",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc -p tsconfig.json",
+    "test": "npm run test --workspaces",
+    "build": "npm run build --workspaces",
     "test:e2e": "playwright test",
     "security": "npm audit --omit=dev --audit-level=high && node scripts/check-secrets.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e && npm run security"
   },
-  "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "server-only": "^0.0.1",
-    "zod": "^4.6.7"
-  },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
-    "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5",
-    "vitest": "^5.1.2"
+    "concurrently": "^10.1.0",
+    "typescript": "^5.9.3"
   }
 }

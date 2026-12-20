@@ -64,15 +64,25 @@ The MVP is tested with 10–20 students. Log events so these can be measured:
 | Time savings | avg ≥3 min saved per decision | request → selection duration |
 | Satisfaction | ≥80% rate 4/5+ | post-test survey (external is fine) |
 
+## Repository layout
+npm workspaces monorepo (lecturer requirement: separate frontend and backend):
+- `frontend/`: the Next.js app (all pages, components, design tokens, Server Actions). Paths below starting `src/` are inside `frontend/`.
+- `backend/`: Node + TypeScript API (Hono). It currently only serves `GET /health`. Auth, data access, storage and AI move here during the migration.
+- `e2e/` + `playwright.config.ts`: E2E regression suite for the whole app (starts both workspaces)
+- `supabase/`: current DB schema (being replaced by Neon migrations in `backend/`)
+- `scripts/`, `docs/`, `.github/`: secret scan, workflow and security docs, CI
+
+**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Until those steps land, the frontend still talks to Supabase directly as described below.
+
 ## Tech stack
-- Frontend: Next.js 16 (App Router, TypeScript, `src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
-- Backend: Next.js Server Actions + Route Handlers (`src/app/api/*`)
-- Database / storage: Supabase Postgres with RLS on every table; private Storage buckets `wardrobe` and `inspiration`, paths `{user_id}/{uuid}.jpg`, shown via signed URLs. Schema in `supabase/migrations/`.
-- Auth: Supabase Auth (email + password) via `@supabase/ssr` (`src/lib/supabase/`)
+- Frontend: Next.js 16 (App Router, TypeScript, `frontend/src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
+- Backend: currently Next.js Server Actions in `frontend/`. Moving to the `backend/` Hono API, which the frontend will reach at `/api/*` through a rewrite over Railway private networking
+- Database / storage: Supabase Postgres with RLS on every table; private Storage buckets `wardrobe` and `inspiration`, paths `{user_id}/{uuid}.jpg`, shown via signed URLs. Schema in `supabase/migrations/`. (→ Neon + Railway Buckets)
+- Auth: Supabase Auth (email + password) via `@supabase/ssr` (`src/lib/supabase/`). (→ Better Auth in `backend/`)
 - AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
-- AI (stylist chat / outfit generation): Claude, same setup; prompts live in `src/lib/ai/prompts/`
+- AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
-- Hosting: Vercel
+- Hosting: Railway (planned): project `virtuous-compassion` (reused), environments `production` ← `main` and `dev` ← `dev`, each with `frontend` and `backend` services. Not deployed from this layout yet.
 
 ## Design source of truth
 - Screens: Stitch export at `~/Downloads/stitch_sola_smart_styling_assistant/` — use the `*_simplified` screens (plus `digital_wardrobe_setup`) and the **Quiet Atelier** design system (`quiet_atelier/DESIGN.md`): warm ivory, charcoal, champagne, blush accents `#E8B4B8`/`#C47C83`, Playfair Display + Plus Jakarta Sans, Material Symbols icons. This palette supersedes the pink palette in PRD §5.1 (user decision, 2026-11-22).
@@ -80,14 +90,16 @@ The MVP is tested with 10–20 students. Log events so these can be measured:
 - Drop decorative filler from the designs (fake stats, "Concierge" links, confidence scores, version labels).
 
 ## Commands
-- `npm install` — install
-- `npm run dev` — dev server on http://localhost:3000 (needs `.env.local`, see `.env.example`)
-- `npm run lint` · `npm run typecheck` — lint / typecheck (`typecheck` runs `next typegen` first)
-- `npm test` — unit tests (Vitest, `src/**/*.test.ts`)
+Run from the repo root. Each script runs in both workspaces.
+- `npm install`: install everything (one root `package-lock.json`)
+- `npm run dev`: frontend on http://localhost:3000 and backend on http://localhost:4000 (`dev:frontend` / `dev:backend` for one). The frontend needs `frontend/.env.local` (see `frontend/.env.example`), and the backend needs `backend/.env` (see `backend/.env.example`)
+- `npm run lint` · `npm run typecheck`: lint / typecheck both workspaces plus `e2e/` (frontend `typecheck` runs `next typegen` first)
+- `npm test`: unit tests (Vitest; `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts`)
 - `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA). Needs `npm run build` first and, once only, `npx playwright install chromium`
 - `npm run security` — `npm audit` (prod deps) + secret scan
 - `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security
-- `npm run build` — production build
+- `npm run build`: production build of both workspaces
+- Add a dependency: `npm install <pkg> -w frontend` (or `-w backend`)
 - Database: paste `supabase/migrations/*.sql` into the Supabase SQL editor in order
 
 ## Git workflow (lecturer requirement)

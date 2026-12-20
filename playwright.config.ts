@@ -1,12 +1,18 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * E2E regression suite. Runs against a production build on :3100 by default,
- * or against a deployed environment when E2E_BASE_URL is set
- * (e.g. the Railway dev URL — never production with real users).
+ * E2E regression suite for the whole app (frontend + backend).
+ *
+ * Default: runs against local production builds, frontend on :3100 and backend on :4100.
+ * Build both first with `npm run build`.
+ * Deployed: set E2E_BASE_URL to the Railway **dev** frontend URL (never production with
+ * real users). Backend specs then need E2E_BACKEND_URL, since the backend is private.
  */
-const PORT = 3100;
-const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
+const FRONTEND_PORT = 3100;
+const BACKEND_PORT = 4100;
+const deployed = Boolean(process.env.E2E_BASE_URL);
+const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${FRONTEND_PORT}`;
+process.env.E2E_BACKEND_URL ??= deployed ? "" : `http://localhost:${BACKEND_PORT}`;
 
 export default defineConfig({
   testDir: "e2e",
@@ -17,15 +23,24 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    // Most SOLA use is on a phone in the morning — every spec also runs on a mobile viewport.
+    // Most SOLA use is on a phone in the morning, so every spec also runs on a mobile viewport.
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: process.env.E2E_BASE_URL
+  webServer: deployed
     ? undefined
-    : {
-        command: `npx next start -p ${PORT}`,
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 60_000,
-      },
+    : [
+        {
+          command: `npm run start -w frontend -- -p ${FRONTEND_PORT}`,
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+        {
+          command: "npm run start -w backend",
+          env: { PORT: String(BACKEND_PORT) },
+          url: `http://localhost:${BACKEND_PORT}/health`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 30_000,
+        },
+      ],
 });
