@@ -4,6 +4,7 @@
  * Needs DATABASE_URL_MIGRATIONS: a direct (unpooled) connection as the schema owner.
  */
 import pg from "pg";
+import { safeErrorSummary } from "../log.js";
 import { migrate } from "./migrate.js";
 
 const url = process.env.DATABASE_URL_MIGRATIONS;
@@ -19,7 +20,7 @@ try {
   console.log(`Migrations: ${alreadyApplied.length} already applied, ${applied.length} applied now.`);
   for (const name of applied) console.log(`  ✓ ${name}`);
 } catch (err) {
-  console.error(`✗ ${(err as Error).message}`);
+  console.error(`✗ ${safeErrorSummary(err)}`);
   process.exitCode = 1;
 } finally {
   await client.end();

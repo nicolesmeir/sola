@@ -12,7 +12,7 @@ describe("attachPoolErrorHandler", () => {
     // Without a listener, emitting 'error' would throw (and crash the process).
     expect(() => p.emit("error", err, {} as pg.PoolClient)).not.toThrow();
     expect(log).toHaveBeenCalledOnce();
-    expect(log.mock.calls[0][0]).toBe("[db] idle connection error, connection discarded: EADDRNOTAVAIL read EADDRNOTAVAIL");
+    expect(log.mock.calls[0][0]).toBe("[db] idle connection error, connection discarded: Error [EADDRNOTAVAIL] read EADDRNOTAVAIL");
   });
 
   it("an unprotected pool really would crash (guards the test above)", () => {

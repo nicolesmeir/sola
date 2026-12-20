@@ -1,4 +1,5 @@
 import pg from "pg";
+import { safeErrorSummary } from "../log.js";
 
 /** Anything that can run a parameterized query: the pool, a pool client, or a test client. */
 export type Db = Pick<pg.Pool, "query">;
@@ -13,8 +14,8 @@ let pool: pg.Pool | undefined;
  * removed the broken client, and the next query opens a fresh connection.
  */
 export function attachPoolErrorHandler(p: pg.Pool, log: (msg: string) => void = console.error) {
-  p.on("error", (err: Error & { code?: string }) => {
-    log(`[db] idle connection error, connection discarded: ${err.code ?? "no-code"} ${err.message}`);
+  p.on("error", (err) => {
+    log(`[db] idle connection error, connection discarded: ${safeErrorSummary(err)}`);
   });
   return p;
 }
