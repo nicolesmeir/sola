@@ -44,7 +44,7 @@ jobs:
       - name: Database tests (migrations, app role, isolation)
         run: npm run test:db
         env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres # check-secrets: allow test-only (CI container)
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - run: npm run build
 
   e2e:
@@ -81,6 +81,8 @@ jobs:
       - run: npm ci
       - name: Dependency audit (production deps, high+)
         run: npm audit --omit=dev --audit-level=high
+      - name: Secret scanner self-test (narrow test-credential exception)
+        run: node --test scripts/check-secrets.test.mjs
       - name: Secret scan (tracked files)
         run: node scripts/check-secrets.mjs
       - name: Secret scan (git history)

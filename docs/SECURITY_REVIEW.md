@@ -6,7 +6,7 @@ SOLA stores students' clothing and inspiration photos, which are personal data. 
 | Check | Command | Also runs in CI |
 |---|---|---|
 | Dependency vulnerabilities (production deps, high or critical) | `npm audit --omit=dev --audit-level=high` | ✅ `security` job |
-| Secrets in tracked files | `node scripts/check-secrets.mjs` | ✅ `security` job |
+| Secrets in tracked files (one exact CI test credential allowed, in `ci.yml` only; the exception has its own tests) | `node scripts/check-secrets.mjs` | ✅ `security` job |
 | Secrets anywhere in git history | gitleaks | ✅ `security` job |
 | Static analysis (injection, XSS, etc.) | CodeQL | ✅ `CodeQL` workflow |
 
