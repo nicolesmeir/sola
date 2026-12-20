@@ -35,5 +35,14 @@ See [PRD.md](PRD.md) for the full product requirements.
 | `npm run build` | Build for production |
 | `npm run start` | Run the production build |
 | `npm run lint` | Check the code with ESLint |
+| `npm run typecheck` | Check TypeScript types |
+| `npm test` | Run unit tests (Vitest) |
+| `npm run test:e2e` | Run the end-to-end regression suite (Playwright; build first) |
+| `npm run security` | Dependency audit + secret scan |
+| `npm run check` | Everything above, in order. Run before every pull request |
+
+## Contributing
+
+Work on a feature branch made from `dev`, then open a pull request into `dev`. See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the branch model and the required tests, and [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) for the security review that comes before every PR.
 
 Never commit real API keys. They belong in `.env.local`, which git ignores.

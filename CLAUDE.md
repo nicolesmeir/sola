@@ -82,9 +82,19 @@ The MVP is tested with 10–20 students. Log events so these can be measured:
 ## Commands
 - `npm install` — install
 - `npm run dev` — dev server on http://localhost:3000 (needs `.env.local`, see `.env.example`)
-- `npm run lint` · `npx tsc --noEmit` — lint / typecheck (run `npx next typegen` first if `LayoutProps`/`PageProps` are missing)
+- `npm run lint` · `npm run typecheck` — lint / typecheck (`typecheck` runs `next typegen` first)
+- `npm test` — unit tests (Vitest, `src/**/*.test.ts`)
+- `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA). Needs `npm run build` first and, once only, `npx playwright install chromium`
+- `npm run security` — `npm audit` (prod deps) + secret scan
+- `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security
 - `npm run build` — production build
 - Database: paste `supabase/migrations/*.sql` into the Supabase SQL editor in order
+
+## Git workflow (lecturer requirement)
+- `main` = production and `dev` = integration. Both are protected and change only through PRs.
+- Every feature or fix gets its own branch from `dev` (`feat/…`, `fix/…`, `chore/…`, `docs/…`), then a PR into `dev`. Releases are a PR from `dev` into `main`.
+- Before opening any PR, run `npm run check` (including the **full** E2E regression), run `/security-review` and work through `docs/SECURITY_REVIEW.md`, then fill in the PR template. Details: `docs/WORKFLOW.md`.
+- Add unit tests for new logic and E2E specs for new user-facing behavior. Keep pure logic in modules that tests can import (not `"use server"` files or `server-only` modules).
 
 ## Working conventions for Claude
 - Stay within MVP scope above; ask before adding nice-to-have or out-of-scope features.
