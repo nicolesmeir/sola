@@ -89,6 +89,9 @@ From the `feat/backend-auth` security review. Verify each one when deploying, an
 2. **Exact HTTPS frontend URL.** `BETTER_AUTH_URL` = the frontend's exact public `https://` origin in that environment (prod and dev differ). That gives cookies `Secure` and the `__Secure-` prefix, and makes the origin check match. Never `http://` or a wildcard in deployment.
 3. **Trusted client-IP headers.** Confirm the hosting edge **overwrites** `X-Real-IP` / `X-Forwarded-For` rather than passing client-supplied values through (test by sending a fake `X-Real-IP` and checking what the frontend sees). If it doesn't, change `clientIp()` in `frontend/src/lib/api/backend.ts` to read only a header the edge controls. Otherwise the sign-in/sign-up rate limits can be bypassed.
 4. A different `BETTER_AUTH_SECRET` per environment, set only as a Railway variable.
+5. **Owner credentials only for migrations.** `DATABASE_URL_MIGRATIONS` is visible to the backend's pre-deploy step and, on Railway, to the running service too. `backend/src/db/runtime-guard.ts` deletes it from the environment at startup and refuses to start unless `DATABASE_URL` is a restricted role. Don't weaken or bypass this.
+
+Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/deploy config is in `frontend/railway.json` and `backend/railway.json` (repo-root builds, watch paths, healthchecks, pre-deploy migrations, sleep when idle). Node version: `.nvmrc` (24).
 
 ## Database (Neon)
 - Neon project `sola` (`solitary-boat-81786119`, aws-us-east-2, Postgres 18, Free plan). Branches: `production` (Railway production, real pilot users only) and `dev` (Railway dev + local development, test data only). **Never point local tools, tests or scripts at `production`, and never copy production data into `dev` or tests.**
@@ -105,7 +108,7 @@ From the `feat/backend-auth` security review. Verify each one when deploying, an
 - AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
 - AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
-- Hosting: Railway (planned): project `virtuous-compassion` (reused), environments `production` ← `main` and `dev` ← `dev`, each with `frontend` and `backend` services. Not deployed from this layout yet.
+- Hosting: Railway: project `virtuous-compassion` (to be renamed `sola`), environments `production` ← `main` and `dev` ← `dev`, each with a public `frontend` and a private `backend`. Services sleep when idle during the Trial. See `docs/DEPLOYMENT.md`
 
 ## Design source of truth
 - Screens: Stitch export at `~/Downloads/stitch_sola_smart_styling_assistant/` — use the `*_simplified` screens (plus `digital_wardrobe_setup`) and the **Quiet Atelier** design system (`quiet_atelier/DESIGN.md`): warm ivory, charcoal, champagne, blush accents `#E8B4B8`/`#C47C83`, Playfair Display + Plus Jakarta Sans, Material Symbols icons. This palette supersedes the pink palette in PRD §5.1 (user decision, 2026-11-22).
