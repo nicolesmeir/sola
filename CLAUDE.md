@@ -66,14 +66,29 @@ The MVP is tested with 10–20 students. Log events so these can be measured:
 
 ## Repository layout
 npm workspaces monorepo (lecturer requirement: separate frontend and backend):
-- `frontend/`: the Next.js app (all pages, components, design tokens, Server Actions). Paths below starting `src/` are inside `frontend/`.
-- `backend/`: Node + TypeScript API (Hono). It currently only serves `GET /health`. Auth, data access, storage and AI move here during the migration.
+- `frontend/`: the Next.js app (pages, components, design tokens, Server Actions). It has no database access and no secrets; its server code calls the backend through `src/lib/api/backend.ts`. Paths below starting `src/` are inside `frontend/`.
+- `backend/`: Node + TypeScript API (Hono): Better Auth (`src/auth.ts`), the app routes (`src/app.ts`), the data-access layer (`src/db/repos/`) and, later, storage and AI.
 - `e2e/` + `playwright.config.ts`: E2E regression suite for the whole app (starts both workspaces)
 - `backend/db/migrations/`: Neon Postgres schema (append-only SQL files) + `backend/db/grants.sql` (runtime role rights)
-- `supabase/`: old Supabase schema, still used by the frontend until the auth switch-over (`feat/backend-auth`). Deleted after that
+- `supabase/`: **legacy, unused** Supabase schema, kept for reference until production on Neon is verified. The Supabase project itself is left untouched
 - `scripts/`, `docs/`, `.github/`: secret scan, workflow and security docs, CI
 
-**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Done: the Neon schema, migration runner, restricted app role and data-access layer (`feat/neon-db`). Until `feat/backend-auth` lands, the frontend still talks to Supabase as described below.
+**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Done: Neon schema + restricted app role (`feat/neon-db`); Better Auth + profile/onboarding API, with the frontend switched over and Supabase removed from the code (`feat/backend-auth`). Remaining: Railway deployment, then photo storage (Railway Buckets).
+
+## Auth and the frontend↔backend boundary
+- **The browser never calls the backend.** Server Components and Server Actions call it through `frontend/src/lib/api/backend.ts`, which forwards only SOLA's session cookie (`sola.session_token`, `__Secure-` over HTTPS), the request Origin, and the visitor IP (`x-sola-client-ip`, one address). Auth cookies from the backend are relayed with `relayAuthCookies`. The backend has no public domain on Railway.
+- Better Auth (`backend/src/auth.ts`): email + password, **no email verification** (pilot decision), 7-day sessions refreshed daily, HttpOnly + SameSite=Lax cookies, DB-backed rate limits (sign-in/sign-up 5/min per IP), and server-side sign-up validation with the same copy as the form.
+- Every non-GET backend request (auth included) must carry the frontend's exact Origin (`BETTER_AUTH_URL`). Every `/api/*` app route requires a session, and the user id **always** comes from the session.
+- Onboarding moves forward only through step-specific endpoints (e.g. `POST /api/onboarding/style` saves answers and advances). There is deliberately no generic "advance" endpoint.
+- `proxy.ts` only does optimistic redirects (cookie present or not). Pages call `requireProfile()` → `GET /api/me`. An invalid cookie goes to `/session/expired`, which clears it (only after the backend confirms it's invalid) and sends the user to `/login`.
+- Values both sides must agree on (questionnaire option ids, onboarding order, cookie prefix, IP header) are checked by `scripts/contracts.test.mjs`.
+
+## Deployment security requirements (must hold in every Railway environment)
+From the `feat/backend-auth` security review. Verify each one when deploying, and again after any Railway change:
+1. **Backend stays private.** The `backend` service has **no public domain** and no TCP proxy. Only the `frontend` service reaches it, over private networking (`BACKEND_URL`). All origin, cookie and IP protections assume this.
+2. **Exact HTTPS frontend URL.** `BETTER_AUTH_URL` = the frontend's exact public `https://` origin in that environment (prod and dev differ). That gives cookies `Secure` and the `__Secure-` prefix, and makes the origin check match. Never `http://` or a wildcard in deployment.
+3. **Trusted client-IP headers.** Confirm the hosting edge **overwrites** `X-Real-IP` / `X-Forwarded-For` rather than passing client-supplied values through (test by sending a fake `X-Real-IP` and checking what the frontend sees). If it doesn't, change `clientIp()` in `frontend/src/lib/api/backend.ts` to read only a header the edge controls. Otherwise the sign-in/sign-up rate limits can be bypassed.
+4. A different `BETTER_AUTH_SECRET` per environment, set only as a Railway variable.
 
 ## Database (Neon)
 - Neon project `sola` (`solitary-boat-81786119`, aws-us-east-2, Postgres 18, Free plan). Branches: `production` (Railway production, real pilot users only) and `dev` (Railway dev + local development, test data only). **Never point local tools, tests or scripts at `production`, and never copy production data into `dev` or tests.**
@@ -84,9 +99,9 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 
 ## Tech stack
 - Frontend: Next.js 16 (App Router, TypeScript, `frontend/src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
-- Backend: currently Next.js Server Actions in `frontend/`. Moving to the `backend/` Hono API, which the frontend will reach at `/api/*` through a rewrite over Railway private networking
-- Database / storage: today the frontend still uses Supabase Postgres + private Storage buckets `wardrobe`/`inspiration` (`supabase/migrations/`). Target: Neon Postgres via `pg` in `backend/` (see **Database (Neon)**), and Railway Buckets with keys `wardrobe/{user_id}/{uuid}.jpg`, shown via short-lived signed URLs
-- Auth: Supabase Auth (email + password) via `@supabase/ssr` (`src/lib/supabase/`). (→ Better Auth in `backend/`)
+- Backend: Hono API in `backend/`, called only by the frontend's server code (`BACKEND_URL`, Railway private networking in deployment)
+- Database / storage: Neon Postgres via `pg` in `backend/` (see **Database (Neon)**). Photos (not built yet) will use Railway Buckets with keys `wardrobe/{user_id}/{uuid}.jpg`, shown via short-lived signed URLs
+- Auth: Better Auth 1.7 in `backend/` (see **Auth and the frontend↔backend boundary**)
 - AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
 - AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
@@ -100,10 +115,10 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 ## Commands
 Run from the repo root. Each script runs in both workspaces.
 - `npm install`: install everything (one root `package-lock.json`)
-- `npm run dev`: frontend on http://localhost:3000 and backend on http://localhost:4000 (`dev:frontend` / `dev:backend` for one). The frontend needs `frontend/.env.local` (see `frontend/.env.example`), and the backend needs `backend/.env` (see `backend/.env.example`)
+- `npm run dev`: frontend on http://localhost:3000 and backend on http://localhost:4000 (`dev:frontend` / `dev:backend` for one). The frontend needs `frontend/.env.local` (`BACKEND_URL`), and the backend needs `backend/.env` (Neon `dev` URLs, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`); see the `.env.example` files
 - `npm run lint` · `npm run typecheck`: lint / typecheck both workspaces plus `e2e/` (frontend `typecheck` runs `next typegen` first)
-- `npm test`: unit tests (Vitest; `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts`)
-- `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA). Needs `npm run build` first and, once only, `npx playwright install chromium`
+- `npm test`: unit tests (Vitest; `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts`) + frontend/backend contract tests
+- `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA + full sign-up/log-in flow). Needs `npm run build` first, a migrated database in `backend/.env` (locally the Neon `dev` branch; test accounts only) and, once only, `npx playwright install chromium`
 - `npm run security` — `npm audit` (prod deps) + secret scan
 - `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security. Also run `npm run test:db:neon -w backend` before a PR that touches `backend/`
 - `npm run build`: production build of both workspaces
@@ -111,7 +126,6 @@ Run from the repo root. Each script runs in both workspaces.
 - `npm run db:migrate -w backend`: apply pending migrations to the database in `backend/.env` (the Neon `dev` branch). `npm run migrate -w backend` runs the built version (Railway pre-deploy)
 - `npm run db:create-app-role -w backend`: create `sola_app` (or rotate its password), apply grants, and write its pooled `DATABASE_URL` to `backend/.env`
 - `npm run test:db -w backend`: database tests against `TEST_DATABASE_URL` (CI runs them on a Postgres 18 service). Locally: `npm run test:db:neon -w backend` creates a temporary Neon branch from `dev`, runs them, and deletes it
-- Old Supabase schema (frontend, until the auth switch-over): `supabase/migrations/*.sql`
 
 ## Git workflow (lecturer requirement)
 - `main` = production and `dev` = integration. Both are protected and change only through PRs.
