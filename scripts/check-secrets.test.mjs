@@ -1,6 +1,7 @@
 // Tests for the secret scanner's narrow test-credential exception. Run: node --test scripts/
 // Fake secrets are assembled at runtime so this file itself contains none.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { ALLOWED_TEST_CREDENTIALS, scanText } from "./check-secrets.mjs";
 
@@ -38,4 +39,9 @@ test("the old per-line marker no longer bypasses scanning", () => {
 test("ordinary secrets are detected", () => {
   assert.equal(scanText("a.ts", anthropicKey).length, 1);
   assert.deepEqual(scanText("a.ts", "const x = 1;"), []);
+});
+
+test("running the script actually scans (it can never pass silently)", () => {
+  const run = spawnSync(process.execPath, ["scripts/check-secrets.mjs"], { encoding: "utf8" });
+  assert.match(run.stdout + run.stderr, /No secrets found in \d+ tracked files|Possible secrets found/);
 });
