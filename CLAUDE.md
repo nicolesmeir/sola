@@ -91,7 +91,7 @@ From the `feat/backend-auth` security review. Verify each one when deploying, an
 4. A different `BETTER_AUTH_SECRET` per environment, set only as a Railway variable.
 5. **Owner credentials only for migrations.** `DATABASE_URL_MIGRATIONS` is visible to the backend's pre-deploy step and, on Railway, to the running service too. `backend/src/db/runtime-guard.ts` deletes it from the environment at startup and refuses to start unless `DATABASE_URL` is a restricted role. Don't weaken or bypass this.
 
-Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/deploy config is in `frontend/railway.json` and `backend/railway.json` (repo-root builds, watch paths, healthchecks, pre-deploy migrations, sleep when idle). Node version: `.nvmrc` (24).
+Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/deploy settings are recorded in `frontend/railway.json` and `backend/railway.json` (repo-root builds, watch paths, healthchecks, pre-deploy migrations, sleep when idle). **Railway doesn't read these files** (config-file paths are deprecated for new services). The same values are applied to each service per environment, so a settings change must update the file *and* each environment (see the runbook). Node version: `.nvmrc` (24).
 
 ## Database (Neon)
 - Neon project `sola` (`solitary-boat-81786119`, aws-us-east-2, Postgres 18, Free plan). Branches: `production` (Railway production, real pilot users only) and `dev` (Railway dev + local development, test data only). **Never point local tools, tests or scripts at `production`, and never copy production data into `dev` or tests.**
@@ -108,7 +108,7 @@ Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/d
 - AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
 - AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
-- Hosting: Railway: project `virtuous-compassion` (to be renamed `sola`), environments `production` ← `main` and `dev` ← `dev`, each with a public `frontend` and a private `backend`. Services sleep when idle during the Trial. See `docs/DEPLOYMENT.md`
+- Hosting: Railway project `sola`. Environments: `production` ← `main` (not released yet: old frontend build, no domain, sleeping) and `dev` ← `dev` (live: public `frontend` at https://frontend-dev-34b96cab.up.railway.app, private `backend`). Services sleep when idle during the Trial. See `docs/DEPLOYMENT.md`
 
 ## Design source of truth
 - Screens: Stitch export at `~/Downloads/stitch_sola_smart_styling_assistant/` — use the `*_simplified` screens (plus `digital_wardrobe_setup`) and the **Quiet Atelier** design system (`quiet_atelier/DESIGN.md`): warm ivory, charcoal, champagne, blush accents `#E8B4B8`/`#C47C83`, Playfair Display + Plus Jakarta Sans, Material Symbols icons. This palette supersedes the pink palette in PRD §5.1 (user decision, 2026-11-22).
