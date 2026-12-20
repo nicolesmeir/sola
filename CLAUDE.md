@@ -83,6 +83,13 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 - `proxy.ts` only does optimistic redirects (cookie present or not). Pages call `requireProfile()` → `GET /api/me`. An invalid cookie goes to `/session/expired`, which clears it (only after the backend confirms it's invalid) and sends the user to `/login`.
 - Values both sides must agree on (questionnaire option ids, onboarding order, cookie prefix, IP header) are checked by `scripts/contracts.test.mjs`.
 
+## Deployment security requirements (must hold in every Railway environment)
+From the `feat/backend-auth` security review. Verify each one when deploying, and again after any Railway change:
+1. **Backend stays private.** The `backend` service has **no public domain** and no TCP proxy. Only the `frontend` service reaches it, over private networking (`BACKEND_URL`). All origin, cookie and IP protections assume this.
+2. **Exact HTTPS frontend URL.** `BETTER_AUTH_URL` = the frontend's exact public `https://` origin in that environment (prod and dev differ). That gives cookies `Secure` and the `__Secure-` prefix, and makes the origin check match. Never `http://` or a wildcard in deployment.
+3. **Trusted client-IP headers.** Confirm the hosting edge **overwrites** `X-Real-IP` / `X-Forwarded-For` rather than passing client-supplied values through (test by sending a fake `X-Real-IP` and checking what the frontend sees). If it doesn't, change `clientIp()` in `frontend/src/lib/api/backend.ts` to read only a header the edge controls. Otherwise the sign-in/sign-up rate limits can be bypassed.
+4. A different `BETTER_AUTH_SECRET` per environment, set only as a Railway variable.
+
 ## Database (Neon)
 - Neon project `sola` (`solitary-boat-81786119`, aws-us-east-2, Postgres 18, Free plan). Branches: `production` (Railway production, real pilot users only) and `dev` (Railway dev + local development, test data only). **Never point local tools, tests or scripts at `production`, and never copy production data into `dev` or tests.**
 - Two roles per branch: `neondb_owner` runs migrations only (`DATABASE_URL_MIGRATIONS`, direct connection). The backend runs as `sola_app` (`DATABASE_URL`, pooled), which is created with SQL, not the Neon console, so it has no `neon_superuser`. It can read and write rows but can't change the schema or read `events`/metric views.

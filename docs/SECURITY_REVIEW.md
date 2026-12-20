@@ -38,5 +38,8 @@ In Claude Code, on the feature branch, run `/security-review`. It reviews the br
 - [ ] No keys in code, logs or client bundles. Server-only secrets are never `NEXT_PUBLIC_*`
 - [ ] `.env.example` lists new variables with empty values
 
+**Deployment** (see CLAUDE.md, *Deployment security requirements*)
+- [ ] Backend still has no public domain; `BETTER_AUTH_URL` is the exact https frontend origin; the edge overwrites client-IP headers; each environment has its own secret
+
 **Environments**
 - [ ] Production, dev and test use separate databases and buckets, and real user data is never copied into dev or test
