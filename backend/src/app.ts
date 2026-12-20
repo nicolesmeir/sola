@@ -6,6 +6,7 @@ import type { Auth } from "./auth.js";
 import type { Db } from "./db/pool.js";
 import { advanceOnboarding, ensureProfile, getProfile, getQuestionnaire, saveQuestionnaire } from "./db/repos/profiles.js";
 import { answersSchema } from "./domain/questionnaire.js";
+import { safeErrorSummary } from "./log.js";
 
 /**
  * SOLA API. Private: only the frontend's server code calls it (over Railway's private
@@ -104,7 +105,9 @@ export function createApp({ auth, db, trustedOrigin }: AppDeps) {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
   app.onError((err, c) => {
-    console.error(err);
+    // One sanitized line only: never the error object (it can carry DB connection details
+    // or user data). Path without query string.
+    console.error(`[api] ${c.req.method} ${c.req.path} failed: ${safeErrorSummary(err)}`);
     return c.json({ error: "Something went wrong" }, 500);
   });
 
