@@ -62,4 +62,6 @@ docs/       Workflow and security-review guides
 
 Work on a feature branch made from `dev`, then open a pull request into `dev`. See [docs/WORKFLOW.md](docs/WORKFLOW.md) for the branch model and the required tests, and [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) for the security review that comes before every PR.
 
+Deployment (Railway, `production` ← `main`, `dev` ← `dev`): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 Never commit real API keys. They belong in `frontend/.env.local` and `backend/.env`, which git ignores.
