@@ -44,7 +44,7 @@ async function onboarded(page: Page) {
     })),
   );
   await page.locator("#wardrobe-files").setInputFiles(files);
-  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(5);
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(5, { timeout: 60_000 }); // sequential uploads
   await page.getByRole("button", { name: "Continue to review" }).click();
   await page.getByRole("button", { name: "Start styling" }).click();
   await expect(page).toHaveURL(/\/stylist$/);

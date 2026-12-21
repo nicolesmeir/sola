@@ -65,7 +65,7 @@ export default defineConfig({
           // Open-Meteo, even
           // if backend/.env holds real keys (the backend refuses these flags when deployed).
           // Fake analyses still reserve daily slots in the shared database (locally the Neon
-          // `dev` branch), so E2E gets the maximum global limit instead of the default 40.
+          // `dev` branch, under separate test: counters), so E2E gets the maximum global limits.
           // The limits themselves are tested in backend/src/routes/inspiration.db.test.ts.
           env: {
             PORT: String(BACKEND_PORT),
@@ -74,6 +74,8 @@ export default defineConfig({
             STORAGE_FAKE: "1",
             WEATHER_FAKE: "1",
             AI_GLOBAL_DAILY_LIMIT: "500",
+            AI_TAG_GLOBAL_DAILY_LIMIT: "5000",
+            AI_OUTFIT_GLOBAL_DAILY_LIMIT: "1000",
           },
           url: `http://localhost:${BACKEND_PORT}/health`,
           reuseExistingServer: !process.env.CI,
