@@ -57,6 +57,8 @@ test.describe("log in form", () => {
     await page.getByLabel("Password").fill("short");
     await page.getByRole("button", { name: "Enter Your Atelier" }).click();
     await expect(page.locator("form").getByRole("alert")).toHaveText("Your password needs at least 8 characters.");
+    await expect(page.getByLabel("Email")).toHaveValue("maya@example.com");
+    await expect(page.getByLabel("Password")).toHaveValue("");
   });
 
   test("account switcher moves between log in and sign up", async ({ page }) => {

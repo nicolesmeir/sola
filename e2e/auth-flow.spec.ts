@@ -70,8 +70,9 @@ test("log in with the right password; wrong password is explained", async ({ pag
   await page.getByRole("button", { name: "Enter Your Atelier" }).click();
   await expect(page.locator("form").getByRole("alert")).toHaveText("That email and password don't match.");
 
-  // The form clears itself after a failed attempt (existing React 19 form behavior), so re-type.
-  await page.getByLabel("Email").fill(email);
+  // The email stays filled in after a failed attempt; the password is cleared.
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await expect(page.getByLabel("Password")).toHaveValue("");
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Enter Your Atelier" }).click();
   await expect(page).toHaveURL(/\/stylist$/); // the stylist page itself is a later feature
@@ -86,6 +87,10 @@ test("signing up twice with one email is explained", async ({ page, context }) =
   await expect(page.locator("form").getByRole("alert")).toHaveText(
     "An account with this email already exists — try logging in.",
   );
+  // First name and email are kept so the student can fix and retry.
+  await expect(page.getByLabel("First name")).toHaveValue("Maya");
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await expect(page.getByLabel("Password")).toHaveValue("");
 });
 
 test("signed-out visitors are sent to log in", async ({ page }) => {
