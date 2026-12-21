@@ -1,3 +1,4 @@
+import { createFakeWeatherClient } from "./weather/weather.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { createApp, type AppDeps } from "./app.js";
@@ -14,7 +15,7 @@ function stubApp() {
     trustedOrigin: ORIGIN,
     storage: createMemoryStorage(),
     analyzer: createFakeStyleAnalyzer(),
-    aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false,
+    aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60,
   } as unknown as AppDeps;
   return { app: createApp(deps), getSession, deps };
 }

@@ -1,0 +1,112 @@
+import { describe, expect, it, vi } from "vitest";
+import { createFakeWeatherClient } from "../../weather/weather.js";
+import { createClaudeStylist, createFakeStylist, STYLIST_MODEL, StylistUnavailable } from "./agent.js";
+import { createToolExecutor, type StylistContext } from "./tools.js";
+
+/** The real Claude agent loop against a stubbed fetch: no network, no cost. */
+const FAKE_KEY = ["sk", "ant", "test", "z".repeat(40)].join("-");
+
+const ctx = (over: Partial<StylistContext> = {}): StylistContext => ({
+  items: [
+    { id: "t1", name: "Cream sweater", category: "top", colors: ["cream"] },
+    { id: "b1", name: "Grey trousers", category: "bottom", colors: ["grey"] },
+    { id: "s1", name: "Black loafers", category: "shoes", colors: ["black"] },
+    { id: "c1", name: "Camel trench", category: "outerwear", colors: ["camel"] },
+  ],
+  style: { answers: { aesthetic: ["quiet-luxury"] }, summary: null },
+  location: { city: "Tel Aviv", lat: 32.08, lon: 34.78 },
+  weather: createFakeWeatherClient(),
+  today: new Date().toISOString().slice(0, 10),
+  ...over,
+});
+
+const msg = (stop_reason: string, content: unknown[]) => ({
+  id: "msg_test",
+  type: "message",
+  role: "assistant",
+  model: STYLIST_MODEL,
+  content,
+  stop_reason,
+  stop_sequence: null,
+  usage: { input_tokens: 2000, output_tokens: 300 },
+});
+const final = { message: "Here you go.", outfits: [{ title: "Campus Ease", item_ids: ["t1", "b1", "s1"], explanation: "Comfy." }], missing: [] };
+
+function stubSequence(...responses: { status?: number; body: unknown }[]) {
+  let i = 0;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed like fetch for mock.calls
+  const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => {
+    const r = responses[Math.min(i++, responses.length - 1)];
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { "content-type": "application/json", "request-id": "req" } });
+  });
+  const logs: string[] = [];
+  return { fetch, logs, stylist: createClaudeStylist(FAKE_KEY, { fetch: fetch as unknown as typeof globalThis.fetch, log: (m) => logs.push(m) }) };
+}
+
+describe("Claude stylist agent", () => {
+  it("runs the tools it asks for, then returns the structured answer", async () => {
+    const { stylist, fetch, logs } = stubSequence(
+      {
+        body: msg("tool_use", [
+          { type: "tool_use", id: "tu1", name: "get_wardrobe", input: { types: [] } },
+          { type: "tool_use", id: "tu2", name: "get_weather", input: { date: ctx().today } },
+          { type: "tool_use", id: "tu3", name: "get_style_profile", input: {} },
+        ]),
+      },
+      { body: msg("end_turn", [{ type: "text", text: JSON.stringify(final) }]) },
+    );
+    const result = await stylist.style("Something for class", ctx());
+    expect(result).toMatchObject({ kind: "answer", answer: final, weather: { city: "Tel Aviv", minC: 14, maxC: 21 } });
+
+    const first = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(first.model).toBe("claude-opus-5-5");
+    expect(first.tools.map((t: { name: string; strict: boolean }) => [t.name, t.strict])).toEqual([
+      ["get_wardrobe", true],
+      ["get_style_profile", true],
+      ["get_weather", true],
+    ]);
+    expect(first.tool_choice).toBeUndefined(); // forcing a tool is a 400 on Opus 5.5
+    expect(first.messages[0].content).toContain("The student is in Tel Aviv");
+    const second = JSON.parse(String(fetch.mock.calls[1][1]?.body));
+    const results = second.messages[2].content;
+    expect(results.map((r: { tool_use_id: string }) => r.tool_use_id)).toEqual(["tu1", "tu2", "tu3"]);
+    expect(JSON.parse(results[0].content).map((i: { id: string }) => i.id)).toEqual(["t1", "b1", "s1", "c1"]);
+    expect(logs.at(-1)).toMatch(/turns=2 stop=end_turn in=4000 out=600/);
+  });
+
+  it("first call failing → refundable; a later failure, refusal or bad JSON → used", async () => {
+    await expect(stubSequence({ status: 529, body: { type: "error", error: { type: "overloaded_error", message: "x" } } }).stylist.style("x", ctx())).rejects.toBeInstanceOf(StylistUnavailable);
+    const later = stubSequence(
+      { body: msg("tool_use", [{ type: "tool_use", id: "a", name: "get_style_profile", input: {} }]) },
+      { status: 529, body: { type: "error", error: { type: "overloaded_error", message: "x" } } },
+    );
+    expect((await later.stylist.style("x", ctx())).kind).toBe("unusable");
+    expect(await stubSequence({ body: msg("refusal", []) }).stylist.style("x", ctx())).toEqual({ kind: "refused" });
+    expect((await stubSequence({ body: msg("end_turn", [{ type: "text", text: "not json" }]) }).stylist.style("x", ctx())).kind).toBe("unusable");
+  });
+
+  it("stops after 4 tool turns", async () => {
+    const loop = stubSequence({ body: msg("tool_use", [{ type: "tool_use", id: "a", name: "get_style_profile", input: {} }]) });
+    expect(await loop.stylist.style("x", ctx())).toEqual({ kind: "unusable", reason: "too many tool turns" });
+    expect(loop.fetch).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("stylist tools", () => {
+  it("filter the student's own wardrobe and handle a missing city", async () => {
+    const tools = createToolExecutor(ctx({ location: null }));
+    expect(JSON.parse(await tools.run("get_wardrobe", { types: ["shoes"] }))).toEqual([{ id: "s1", type: "shoes", colors: ["black"], name: "Black loafers" }]);
+    expect(await tools.run("get_weather", { date: "2026-12-22" })).toMatch(/No city set/);
+    expect(await tools.run("delete_everything", {})).toMatch(/Unknown tool/);
+  });
+});
+
+describe("fake stylist (tests only)", () => {
+  it("adds a coat on a cold, rainy day and respects the requested count", async () => {
+    const fake = createFakeStylist();
+    const today = await fake.style("one outfit for class", ctx());
+    expect(today.kind === "answer" && today.answer.outfits.map((o) => o.item_ids)).toEqual([["t1", "b1", "s1"]]);
+    const tomorrow = await fake.style("one outfit for tomorrow", ctx());
+    expect(tomorrow.kind === "answer" && tomorrow.answer.outfits[0].item_ids).toEqual(["t1", "b1", "s1", "c1"]);
+  });
+});

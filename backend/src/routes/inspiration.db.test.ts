@@ -1,3 +1,4 @@
+import { createFakeWeatherClient } from "../weather/weather.js";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -53,7 +54,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
     auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
-    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false });
+    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60 });
     photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
   });
   afterAll(async () => db?.cleanup());
@@ -200,7 +201,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
   });
 
   it("analysis is switched off (503) without an API key, and costs nothing", async () => {
-    const off = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false });
+    const off = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60 });
     const cookie = await student();
     for (let i = 0; i < 3; i++) await upload(cookie);
     const res = await off.request("/api/onboarding/inspiration/analyze", {
