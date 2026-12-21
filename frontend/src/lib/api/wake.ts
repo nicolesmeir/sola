@@ -6,8 +6,12 @@
  */
 const CONNECT_ERRORS = new Set(["ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"]);
 
-/** Waits between attempts while the backend boots (about 15 s in total). */
-export const WAKE_DELAYS_MS = [250, 500, 1000, 2000, 3000, 4000, 5000];
+/**
+ * Waits between attempts while the backend boots: about 45 s in total. Measured live on
+ * Railway dev (2026-12-21): a fully asleep backend took ~13 s after the frontend to start
+ * listening, and its private address a few seconds more; 15 s was not enough.
+ */
+export const WAKE_DELAYS_MS = [250, 500, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000, 5000, 5000];
 
 /** True if `err` (from fetch) means the connection was never established. */
 export function isBackendAsleep(err: unknown): boolean {
