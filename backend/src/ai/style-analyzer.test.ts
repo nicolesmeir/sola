@@ -84,12 +84,16 @@ describe("Claude style analyzer", () => {
     expect(await analyzer.analyze({ images, answers })).toEqual({ kind: "refused" });
   });
 
-  it("treats a cut-off or malformed answer as a technical failure", async () => {
-    await expect(stub(200, message("max_tokens", "{")).analyzer.analyze({ images, answers })).rejects.toBeInstanceOf(
-      StyleAnalysisUnavailable,
-    );
+  it("reports billed answers SOLA can't use as unusable (so the slot is not refunded)", async () => {
+    const unusable = { kind: "unusable", reason: expect.any(String) };
+    expect(await stub(200, message("max_tokens", "{")).analyzer.analyze({ images, answers })).toEqual(unusable);
+    expect(await stub(200, message("end_turn", "not json")).analyzer.analyze({ images, answers })).toEqual(unusable);
     const bad = { ...goodAnswer, palette: [{ name: "Cream", hex: "nope" }] };
-    await expect(stub(200, message("end_turn", JSON.stringify(bad))).analyzer.analyze({ images, answers })).rejects.toBeInstanceOf(
+    expect(await stub(200, message("end_turn", JSON.stringify(bad))).analyzer.analyze({ images, answers })).toEqual(unusable);
+  });
+
+  it("throws (refundable) only when no answer came back", async () => {
+    await expect(stub(529, { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }).analyzer.analyze({ images, answers })).rejects.toBeInstanceOf(
       StyleAnalysisUnavailable,
     );
   });

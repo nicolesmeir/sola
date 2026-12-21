@@ -20,9 +20,19 @@ export const STYLE_MODEL = "claude-opus-5-5";
 const MAX_OUTPUT_TOKENS = 6000;
 
 export type StyleInput = { images: Buffer[]; answers: Record<string, readonly string[]> };
-export type StyleResult = { kind: "summary"; summary: StyleSummary } | { kind: "refused" };
+/**
+ * "refused" and "unusable" (cut off, not JSON, didn't fit SOLA's format) came back from
+ * Claude and were billed, so they use up the student's analysis like a real answer.
+ */
+export type StyleResult =
+  | { kind: "summary"; summary: StyleSummary }
+  | { kind: "refused" }
+  | { kind: "unusable"; reason: string };
 
-/** A technical failure (network, outage, bad answer). The student's daily slot is refunded. */
+/**
+ * No answer came back (network, outage, rate limit, rejected key), so nothing was billed:
+ * the only case in which the student's daily slot is refunded.
+ */
 export class StyleAnalysisUnavailable extends Error {}
 
 export interface StyleAnalyzer {
@@ -74,7 +84,7 @@ export function createClaudeStyleAnalyzer(
       // Usage only (token counts), never content.
       log(`[ai] style analysis done: stop=${res.stop_reason} in=${res.usage.input_tokens} out=${res.usage.output_tokens}`);
       if (res.stop_reason === "refusal") return { kind: "refused" };
-      if (res.stop_reason !== "end_turn") throw new StyleAnalysisUnavailable("incomplete answer");
+      if (res.stop_reason !== "end_turn") return { kind: "unusable", reason: `stopped: ${res.stop_reason}` };
 
       // Checked only after stop_reason: a refusal or cut-off answer isn't valid JSON.
       const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
@@ -82,11 +92,11 @@ export function createClaudeStyleAnalyzer(
       try {
         json = JSON.parse(text);
       } catch {
-        throw new StyleAnalysisUnavailable("answer was not JSON");
+        return { kind: "unusable", reason: "answer was not JSON" };
       }
       const output = styleAnalysisOutput.safeParse(json);
       const summary = output.success ? toStyleSummary(output.data) : null;
-      if (!summary) throw new StyleAnalysisUnavailable("answer did not fit the summary format");
+      if (!summary) return { kind: "unusable", reason: "answer did not fit the summary format" };
       return { kind: "summary", summary };
     },
   };

@@ -161,14 +161,20 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
         const images = await Promise.all(s.photos.map(async (key) => forAnalysis(await storage.get(key))));
         result = await analyzer.analyze({ images, answers: s.questionnaire });
       } catch (err) {
-        // 4. Technical failure: the student keeps her analysis for today.
+        // 4. No answer came back (nothing billed): the student keeps her analysis for today.
         await refundAnalysis(db, userId, slot.day);
         if (!(err instanceof StyleAnalysisUnavailable)) console.error(`[ai] style analysis failed: ${safeErrorSummary(err)}`);
         return c.json({ error: COPY.unavailable, analysesLeft: await analysesLeft(userId) }, 503);
       }
 
+      // Billed answers SOLA can't use count like real ones: no refund, so they can't be
+      // repeated for free (security review, PR C).
       if (result.kind === "refused") {
         return c.json({ error: COPY.refused, analysesLeft: await analysesLeft(userId) }, 422);
+      }
+      if (result.kind === "unusable") {
+        console.error(`[ai] style analysis unusable: ${result.reason}`);
+        return c.json({ error: COPY.unavailable, analysesLeft: await analysesLeft(userId) }, 502);
       }
       await saveStyleSummary(db, userId, result.summary, styleInputHash(s.photos, s.questionnaire));
       return c.json({ summary: result.summary, reused: false, analysesLeft: await analysesLeft(userId) });

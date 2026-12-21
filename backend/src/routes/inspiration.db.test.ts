@@ -27,7 +27,7 @@ type Json = any;
 /** An analyzer whose next answer each test controls. Counts calls; never touches a network. */
 function scriptedAnalyzer() {
   const fake = createFakeStyleAnalyzer();
-  let next: "summary" | "refused" | "fail" = "summary";
+  let next: "summary" | "refused" | "unusable" | "fail" = "summary";
   const a: StyleAnalyzer & { calls: number; set(n: typeof next): void } = {
     calls: 0,
     set: (n) => (next = n),
@@ -35,6 +35,7 @@ function scriptedAnalyzer() {
       a.calls += 1;
       if (next === "fail") throw new StyleAnalysisUnavailable("outage");
       if (next === "refused") return { kind: "refused" };
+      if (next === "unusable") return { kind: "unusable", reason: "stopped: max_tokens" };
       return fake.analyze(input);
     },
   };
@@ -144,7 +145,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect((await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).status).toBe(409);
   });
 
-  it("2 analyses per student per day; a refusal counts, a technical failure is refunded", async () => {
+  it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {
     const cookie = await student();
     for (let i = 0; i < 3; i++) await upload(cookie);
     const analyze = () => call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
@@ -159,6 +160,25 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(refused.status).toBe(422);
     expect(((await refused.json()) as Json).analysesLeft).toBe(1);
 
+    // A billed answer SOLA can't use (e.g. cut off) is not refunded, so it can't be repeated for free.
+    analyzer.set("unusable");
+    const unusable = await analyze();
+    expect(unusable.status).toBe(502);
+    expect(((await unusable.json()) as Json).analysesLeft).toBe(0);
+    const calls = analyzer.calls;
+    const limited = await analyze();
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as Json).error).toBe(COPY.userLimit);
+    expect(analyzer.calls).toBe(calls); // no call once over the limit
+    analyzer.set("summary");
+  });
+
+  it("a real answer after a refusal uses the second slot, then the limit applies", async () => {
+    const cookie = await student();
+    for (let i = 0; i < 3; i++) await upload(cookie);
+    const analyze = () => call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    analyzer.set("refused");
+    expect((await analyze()).status).toBe(422);
     analyzer.set("summary");
     expect((await analyze()).status).toBe(200);
     // New photo → new input, but today's two analyses are used up.
@@ -214,6 +234,13 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
       // Students blocked by the global limit kept their own allowance (rolled back).
       const blocked = users.filter((_, i) => !results[i].ok);
       for (const u of blocked) expect(await analysesUsedToday(db.app!, u)).toBe(0);
+    });
+
+    it("a limit of 0 allows nothing, even the first call of the day", async () => {
+      const u = await insertUser(db.app!, "Zero");
+      expect(await reserveAnalysis(db.app!, u, { user: 2, global: 0 })).toEqual({ ok: false, limit: "global" });
+      expect(await reserveAnalysis(db.app!, u, { user: 0, global: 1000 })).toEqual({ ok: false, limit: "user" });
+      expect(await analysesUsedToday(db.app!, u)).toBe(0);
     });
 
     it("refunds give the slot back once", async () => {

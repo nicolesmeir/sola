@@ -13,7 +13,8 @@ const TODAY = "(now() at time zone 'utc')::date";
 const userScope = (userId: string) => `user:${userId}`;
 
 const RESERVE = `
-  insert into ai_usage_daily (scope, day, count) values ($1, ${TODAY}, 1)
+  insert into ai_usage_daily (scope, day, count)
+  select $1, ${TODAY}, 1 where $2::int > 0  -- a limit of 0 allows nothing, even on the first call
   on conflict (scope, day) do update set count = ai_usage_daily.count + 1
     where ai_usage_daily.count < $2
   returning day::text`;
