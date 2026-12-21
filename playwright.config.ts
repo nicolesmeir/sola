@@ -58,7 +58,9 @@ export default defineConfig({
           // production) or from the CI job. Auth trusts the HTTPS origin, so it issues
           // `__Secure-` cookies exactly as in deployment.
           command: "npm run start -w backend",
-          env: { PORT: String(BACKEND_PORT), BETTER_AUTH_URL: baseURL },
+          // Fake AI and in-memory photos: E2E never calls the paid API or the bucket, even
+          // if backend/.env holds real keys (the backend refuses these flags when deployed).
+          env: { PORT: String(BACKEND_PORT), BETTER_AUTH_URL: baseURL, AI_FAKE: "1", STORAGE_FAKE: "1" },
           url: `http://localhost:${BACKEND_PORT}/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 30_000,

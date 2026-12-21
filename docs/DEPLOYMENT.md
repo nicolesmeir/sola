@@ -58,6 +58,11 @@ Every change is **scoped to one environment**. Several Railway operations (conne
 | backend | `PORT` | `4000` |
 | backend | `NODE_ENV` | `production` |
 | frontend | `BACKEND_URL` | `http://${{backend.RAILWAY_PRIVATE_DOMAIN}}:${{backend.PORT}}` |
+| backend | `BUCKET_ENDPOINT`, `BUCKET_REGION`, `BUCKET_NAME`, `BUCKET_ACCESS_KEY_ID`, `BUCKET_SECRET_ACCESS_KEY` | reference variables to that environment's **private** bucket: `${{sola-photos.ENDPOINT}}`, `${{sola-photos.REGION}}`, `${{sola-photos.BUCKET}}`, `${{sola-photos.ACCESS_KEY_ID}}`, `${{sola-photos.SECRET_ACCESS_KEY}}`. Required: a deployed backend refuses to start without them |
+| backend | `ANTHROPIC_API_KEY` | optional. Without it, style analysis is **off** (503, no cost). Key from an Anthropic workspace **with a monthly spend limit**; set with `--stdin` only after the user approves spending |
+| backend | `AI_GLOBAL_DAILY_LIMIT` | optional, default `40` analyses/day for all students together (each student also gets 2/day) |
+
+`AI_FAKE` / `STORAGE_FAKE` are for local runs and tests only: a deployed backend refuses to start with them.
 
 **Secrets never appear on screen.** Pipe them into Railway, and list only variable **names** afterwards:
 ```bash
@@ -92,4 +97,6 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 ## Costs
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. With every service sleeping when idle, expect roughly $1–3/month, within the Trial credit (about $4.64 left on 2026-12-20; the trial ends about 2027-01-19).
 - **Neon:** Free plan, $0.
+- **Railway Bucket** (`sola-photos`, `dev` only, created 2026-12-21): $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 50 MB. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
+- **Claude (style analysis):** `claude-opus-5-5`, about $0.05–0.08 per analysis. Not enabled yet (no key). Safeguards: 2/student/day, global daily limit, one at a time per student, unchanged input reuses the saved summary, Anthropic workspace spend limit.
 - **Upgrades:** any plan upgrade needs explicit approval.

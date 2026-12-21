@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { createApp, type AppDeps } from "./app.js";
+import { createMemoryStorage } from "./storage/photos.js";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -10,6 +12,9 @@ function stubApp() {
     auth: { handler: vi.fn(), api: { getSession } },
     db: { query: vi.fn() },
     trustedOrigin: ORIGIN,
+    storage: createMemoryStorage(),
+    analyzer: createFakeStyleAnalyzer(),
+    aiGlobalDailyLimit: 40,
   } as unknown as AppDeps;
   return { app: createApp(deps), getSession, deps };
 }
@@ -39,7 +44,7 @@ describe("unknown routes", () => {
 describe("protected routes", () => {
   it("need a session", async () => {
     const { app, deps } = stubApp();
-    for (const path of ["/api/me", "/api/style/questionnaire"]) {
+    for (const path of ["/api/me", "/api/style/questionnaire", "/api/inspiration"]) {
       const res = await app.request(path);
       expect(res.status, path).toBe(401);
     }
@@ -66,5 +71,27 @@ describe("protected routes", () => {
       body: "x".repeat(64 * 1024),
     });
     expect(res.status).toBe(413);
+  });
+
+  it("protect the inspiration and analysis routes (origin, then session)", async () => {
+    const { app, getSession } = stubApp();
+    for (const [method, path] of [
+      ["POST", "/api/inspiration"],
+      ["DELETE", "/api/inspiration"],
+      ["POST", "/api/onboarding/inspiration/analyze"],
+      ["POST", "/api/onboarding/inspiration/complete"],
+    ]) {
+      expect((await app.request(path, { method, headers: { origin: "https://evil.example" } })).status, path).toBe(403);
+      expect((await app.request(path, { method, headers: { origin: ORIGIN } })).status, path).toBe(401);
+    }
+    expect(getSession).toHaveBeenCalledTimes(4);
+  });
+
+  it("allow photo-sized bodies only on the upload route", async () => {
+    const big = { method: "POST", headers: { origin: ORIGIN, "content-length": String(2 * 1024 * 1024) }, body: "x".repeat(2 * 1024 * 1024) };
+    expect((await stubApp().app.request("/api/inspiration", big)).status).toBe(401); // passes the size check
+    expect((await stubApp().app.request("/api/onboarding/inspiration/analyze", big)).status).toBe(413);
+    const huge = { ...big, headers: { ...big.headers, "content-length": String(11 * 1024 * 1024) }, body: "x".repeat(11 * 1024 * 1024) };
+    expect((await stubApp().app.request("/api/inspiration", huge)).status).toBe(413);
   });
 });

@@ -50,6 +50,18 @@ export type StyleSummary = {
   summary: string;
 };
 
+/** An inspiration photo and a short-lived link to show it. */
+export type InspirationPhoto = { key: string; url: string };
+
+/** GET /api/inspiration */
+export type InspirationView = {
+  photos: InspirationPhoto[];
+  /** Only set when it describes the current photos and answers. */
+  summary: StyleSummary | null;
+  analysesLeft: number;
+  limits: { min: number; max: number };
+};
+
 export type OnboardingStep = "style" | "inspiration" | "wardrobe" | "review" | "done";
 export const ONBOARDING_ORDER: OnboardingStep[] = [
   "style",

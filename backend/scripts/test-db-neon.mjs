@@ -29,7 +29,8 @@ try {
   const url = neon("connection-string", branch, "--role-name", "neondb_owner", "--database-name", "neondb")
     .trim()
     .replace("sslmode=require", "sslmode=verify-full");
-  const run = spawnSync("npm", ["run", "test:db"], {
+  // Extra arguments go to Vitest, e.g. one file or `-t "test name"`.
+  const run = spawnSync("npm", ["run", "test:db", "--", ...process.argv.slice(2)], {
     stdio: "inherit",
     env: { ...process.env, TEST_DATABASE_URL: url },
   });

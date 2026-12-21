@@ -103,10 +103,11 @@ Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/d
 ## Tech stack
 - Frontend: Next.js 16 (App Router, TypeScript, `frontend/src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
 - Backend: Hono API in `backend/`, called only by the frontend's server code (`BACKEND_URL`, Railway private networking in deployment)
-- Database / storage: Neon Postgres via `pg` in `backend/` (see **Database (Neon)**). Photos (not built yet) will use Railway Buckets with keys `wardrobe/{user_id}/{uuid}.jpg`, shown via short-lived signed URLs
+- Database / storage: Neon Postgres via `pg` in `backend/` (see **Database (Neon)**). Photos: private Railway Bucket `sola-photos` (`dev` only so far), keys `inspiration/{user_id}/{uuid}.jpg` (later `wardrobe/…`), re-encoded server-side with sharp (EXIF/GPS stripped), shown via 10-minute presigned URLs (`backend/src/storage/photos.ts`). Local runs and tests use an in-memory store
 - Auth: Better Auth 1.7 in `backend/` (see **Auth and the frontend↔backend boundary**)
-- AI (vision / categorization): Claude via `@anthropic-ai/sdk`, server-side only; outputs validated with zod
-- AI (stylist chat / outfit generation): Claude, same setup; prompts will live in `backend/src/ai/prompts/`
+- AI (vision / categorization): Claude (`claude-opus-5-5`) via `@anthropic-ai/sdk`, server-side only; structured outputs validated with zod. Style analysis (onboarding step 2): `backend/src/ai/style-analyzer.ts`, prompt in `backend/src/ai/prompts/`.
+- **AI spending safeguards (must keep):** 2 analyses per student per UTC day and a global daily limit (`AI_GLOBAL_DAILY_LIMIT`, default 40), reserved atomically in `ai_usage_daily` before each call and refunded only on technical failure; one analysis at a time per student (`ai_analysis_locks`); unchanged photos + answers reuse the saved summary (input hash) without a call. Tests, CI and E2E use the fake analyzer (`AI_FAKE=1`), never the paid API; deployed without `ANTHROPIC_API_KEY`, analysis is off. The Anthropic payment is postponed until real AI testing (user decision 2026-12-21)
+- AI (stylist chat / outfit generation): Claude, same setup and safeguards; prompts in `backend/src/ai/prompts/`
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
 - Hosting: Railway project `sola`. Environments: `production` ← `main` (not released yet: old frontend build, no domain, sleeping) and `dev` ← `dev` (live: public `frontend` at https://frontend-dev-34b96cab.up.railway.app, private `backend`). Services sleep when idle during the Trial. See `docs/DEPLOYMENT.md`
 
@@ -137,6 +138,7 @@ Run from the repo root. Each script runs in both workspaces.
 - Add unit tests for new logic and E2E specs for new user-facing behavior. Keep pure logic in modules that tests can import (not `"use server"` files or `server-only` modules).
 
 ## Working conventions for Claude
+- **Timeline (user decision 2026-12-21):** functional MVP by 2027-01-03, final version by 2027-01-10 (three weeks from 2026-12-21 is the absolute maximum). Prioritize the demo path; avoid overengineering.
 - Stay within MVP scope above; ask before adding nice-to-have or out-of-scope features.
 - Keep the UI responsive and mobile-first — most usage is on a phone in the morning.
 - Prefer simple, demo-able solutions over heavy infrastructure; this is an MVP for a small pilot.
