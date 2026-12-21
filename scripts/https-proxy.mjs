@@ -35,26 +35,37 @@ execFileSync(
 const tls = { key: readFileSync(keyFile), cert: readFileSync(certFile) };
 rmSync(dir, { recursive: true, force: true });
 
-https
-  .createServer(tls, (req, res) => {
-    const upstream = http.request(
-      {
-        host: "127.0.0.1",
-        port: targetPort,
-        method: req.method,
-        path: req.url,
-        // Keep the public Host (Next checks Server Action origins against it) and say it was HTTPS.
-        headers: { ...req.headers, "x-forwarded-proto": "https", "x-forwarded-host": req.headers.host },
-      },
-      (up) => {
-        res.writeHead(up.statusCode ?? 502, up.headers);
-        up.pipe(res);
-      },
-    );
-    upstream.on("error", () => {
-      if (!res.headersSent) res.writeHead(502);
-      res.end();
-    });
-    req.pipe(upstream);
-  })
-  .listen(listenPort, () => console.log(`E2E HTTPS proxy: https://localhost:${listenPort} → http://127.0.0.1:${targetPort}`));
+function handler(req, res) {
+  const upstream = http.request(
+    {
+      host: "127.0.0.1",
+      port: targetPort,
+      method: req.method,
+      path: req.url,
+      // Keep the public Host (Next checks Server Action origins against it) and say it was HTTPS.
+      headers: { ...req.headers, "x-forwarded-proto": "https", "x-forwarded-host": req.headers.host },
+    },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", () => {
+    if (!res.headersSent) res.writeHead(502);
+    res.end();
+  });
+  req.pipe(upstream);
+}
+
+// Loopback only (IPv4 and IPv6, since "localhost" may resolve to either). Never reachable
+// from other machines. IPv6 is optional: skipped where the host has no ::1.
+for (const host of ["127.0.0.1", "::1"]) {
+  https
+    .createServer(tls, handler)
+    .on("error", (err) => {
+      if (host === "::1" && (err.code === "EADDRNOTAVAIL" || err.code === "EAFNOSUPPORT")) return;
+      console.error(`E2E HTTPS proxy failed on ${host}: ${err.code ?? err.message}`);
+      process.exit(1);
+    })
+    .listen(listenPort, host, () => console.log(`E2E HTTPS proxy: https://[${host}]:${listenPort} → http://127.0.0.1:${targetPort}`));
+}
