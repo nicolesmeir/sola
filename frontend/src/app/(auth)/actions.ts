@@ -8,7 +8,21 @@ import {
   signupSchema,
 } from "@/lib/validation/auth";
 
-export type AuthState = { error?: string; info?: string } | undefined;
+/**
+ * `values` re-fills the form after a failed attempt (React 19 resets forms when an action
+ * finishes). Only non-secret fields are echoed back, never the password.
+ */
+export type AuthState = { error?: string; info?: string; values?: { email?: string; name?: string } } | undefined;
+
+/** The typed email/name, trimmed and length-capped, for re-filling the form. */
+function keep(form: FormData, fields: ("email" | "name")[]) {
+  const values: { email?: string; name?: string } = {};
+  for (const f of fields) {
+    const v = form.get(f);
+    if (typeof v === "string") values[f] = v.trim().slice(0, f === "email" ? 254 : 40);
+  }
+  return values;
+}
 
 /** Calls a Better Auth endpoint on the backend; returns friendly error copy, or null on success. */
 async function authCall(path: string, body: unknown): Promise<string | null> {
@@ -30,20 +44,22 @@ async function authCall(path: string, body: unknown): Promise<string | null> {
 }
 
 export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const values = keep(form, ["name", "email"]);
   const parsed = signupSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message, values };
 
   const error = await authCall("/api/auth/sign-up/email", parsed.data);
-  if (error) return { error };
+  if (error) return { error, values };
   redirect("/onboarding/style");
 }
 
 export async function logIn(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const values = keep(form, ["email"]);
   const parsed = credentialsSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message, values };
 
   const error = await authCall("/api/auth/sign-in/email", parsed.data);
-  if (error) return { error };
+  if (error) return { error, values };
   redirect("/stylist");
 }
 
