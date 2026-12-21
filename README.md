@@ -18,7 +18,6 @@ frontend/   Next.js web app: pages, components, Quiet Atelier design
 backend/    API server
 e2e/        End-to-end regression tests (Playwright)
 backend/db/ Neon database schema (migrations)
-supabase/   Legacy Supabase schema (unused, kept for reference)
 docs/       Workflow and security-review guides
 ```
 

@@ -70,10 +70,9 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 - `backend/`: Node + TypeScript API (Hono): Better Auth (`src/auth.ts`), the app routes (`src/app.ts`), the data-access layer (`src/db/repos/`) and, later, storage and AI.
 - `e2e/` + `playwright.config.ts`: E2E regression suite for the whole app (starts both workspaces)
 - `backend/db/migrations/`: Neon Postgres schema (append-only SQL files) + `backend/db/grants.sql` (runtime role rights)
-- `supabase/`: **legacy, unused** Supabase schema, kept for reference until production on Neon is verified. The Supabase project itself is left untouched
 - `scripts/`, `docs/`, `.github/`: secret scan, workflow and security docs, CI
 
-**Migration in progress (approved plan, 2026-12-20):** Supabase → Neon (DB) + Better Auth (in `backend/`) + Railway Buckets (photos), hosted on Railway. Done: Neon schema + restricted app role (`feat/neon-db`); Better Auth + profile/onboarding API, with the frontend switched over and Supabase removed from the code (`feat/backend-auth`). Remaining: Railway deployment, then photo storage (Railway Buckets).
+**Infrastructure migration (2026-12-20/21):** Supabase → Neon + Better Auth + Railway is done for `dev`; there are no Supabase dependencies left (the old `supabase/` schema folder was removed and is in git history). The Supabase project itself still exists and **must not be deleted** until the MVP is complete and production is released (user decision 2026-12-21). The production release is postponed until the MVP is complete.
 
 ## Auth and the frontend↔backend boundary
 - **The browser never calls the backend.** Server Components and Server Actions call it through `frontend/src/lib/api/backend.ts`, which forwards only SOLA's session cookie (`sola.session_token`, `__Secure-` over HTTPS), the request Origin, and the visitor IP (`x-sola-client-ip`, one address). Auth cookies from the backend are relayed with `relayAuthCookies`. The backend has no public domain on Railway.
