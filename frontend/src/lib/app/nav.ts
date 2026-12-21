@@ -8,7 +8,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "AI Stylist", icon: "auto_awesome", href: "/stylist" },
-  { label: "My Wardrobe", icon: "checkroom" },
+  { label: "My Wardrobe", icon: "checkroom", href: "/wardrobe" },
   { label: "My Style", icon: "palette" },
 ];
 

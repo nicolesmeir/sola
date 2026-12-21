@@ -14,7 +14,7 @@ function stubApp() {
     trustedOrigin: ORIGIN,
     storage: createMemoryStorage(),
     analyzer: createFakeStyleAnalyzer(),
-    aiGlobalDailyLimit: 40,
+    aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false,
   } as unknown as AppDeps;
   return { app: createApp(deps), getSession, deps };
 }

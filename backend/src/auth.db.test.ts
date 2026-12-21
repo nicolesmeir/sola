@@ -36,7 +36,7 @@ describe.skipIf(!TEST_DATABASE_URL)("auth + profile API (real Postgres, restrict
       trustedOrigin: ORIGIN,
       storage: createMemoryStorage(),
       analyzer: createFakeStyleAnalyzer(),
-      aiGlobalDailyLimit: 40,
+      aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false,
     });
   });
   afterAll(async () => db?.cleanup());

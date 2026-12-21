@@ -5,7 +5,8 @@ describe("NAV_ITEMS", () => {
   it("matches the Stitch navigation, with unbuilt pages marked Soon (no href)", () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual(["AI Stylist", "My Wardrobe", "My Style"]);
     expect(NAV_ITEMS.find((i) => i.label === "AI Stylist")?.href).toBe("/stylist");
-    expect(NAV_ITEMS.filter((i) => !i.href).map((i) => i.label)).toEqual(["My Wardrobe", "My Style"]);
+    expect(NAV_ITEMS.find((i) => i.label === "My Wardrobe")?.href).toBe("/wardrobe");
+    expect(NAV_ITEMS.filter((i) => !i.href).map((i) => i.label)).toEqual(["My Style"]);
   });
 });
 

@@ -61,6 +61,7 @@ Every change is **scoped to one environment**. Several Railway operations (conne
 | backend | `BUCKET_ENDPOINT`, `BUCKET_REGION`, `BUCKET_NAME`, `BUCKET_ACCESS_KEY_ID`, `BUCKET_SECRET_ACCESS_KEY` | reference variables to that environment's **private** bucket: `${{sola-photos.ENDPOINT}}`, `${{sola-photos.REGION}}`, `${{sola-photos.BUCKET}}`, `${{sola-photos.ACCESS_KEY_ID}}`, `${{sola-photos.SECRET_ACCESS_KEY}}`. Required: a deployed backend refuses to start without them |
 | backend | `ANTHROPIC_API_KEY` | optional. Without it, style analysis is **off** (503, no cost). Key from an Anthropic workspace **with a monthly spend limit**; set with `--stdin` only after the user approves spending |
 | backend | `AI_GLOBAL_DAILY_LIMIT` | optional, default `40` analyses/day for all students together (each student also gets 2/day) |
+| backend | `AI_TAG_GLOBAL_DAILY_LIMIT` | optional, default `400` clothing tags/day (Haiku) for all students together (each student also gets 40/day) |
 
 `AI_FAKE` / `STORAGE_FAKE` are for local runs and tests only: a deployed backend refuses to start with them.
 

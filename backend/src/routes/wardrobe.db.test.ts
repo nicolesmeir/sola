@@ -1,0 +1,240 @@
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createFakeClothingTagger, TaggingUnavailable, type ClothingTagger } from "../ai/clothing-tagger.js";
+import { createFakeStyleAnalyzer } from "../ai/style-analyzer.js";
+import { createApp } from "../app.js";
+import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
+import { aiCallsToday } from "../db/repos/ai-usage.js";
+import { addItem, deleteItem, listItems, updateItem } from "../db/repos/wardrobe.js";
+import { ensureProfile } from "../db/repos/profiles.js";
+import { createMemoryStorage, newPhotoKey } from "../storage/photos.js";
+import { createTestDb, insertUser, TEST_DATABASE_URL, type TestDb } from "../test/db.js";
+import { WARDROBE_COPY } from "./wardrobe.js";
+
+const ORIGIN = "http://localhost:3000";
+const answers = { aesthetic: ["quiet-luxury"], palette: ["warm-neutrals"], silhouette: ["tailored"], occasions: ["lectures"] };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON for assertions
+type Json = any;
+
+describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricted role)", () => {
+  let db: TestDb;
+  let auth: ReturnType<typeof createAuth>;
+  const storage = createMemoryStorage();
+  let photo: Buffer;
+
+  beforeAll(async () => {
+    db = await createTestDb({ withAppRole: true });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#f3ede2" } }).jpeg().toBuffer();
+  });
+  afterAll(async () => db?.cleanup());
+
+  /** An app with the given tagger (or none) and counters. */
+  const appWith = (tagger: ClothingTagger | null, opts: { tagGlobalDailyLimit?: number; aiTestCounters?: boolean } = {}) =>
+    createApp({
+      auth,
+      db: db.app!,
+      trustedOrigin: ORIGIN,
+      storage,
+      analyzer: createFakeStyleAnalyzer(),
+      aiGlobalDailyLimit: 40,
+      tagger,
+      tagGlobalDailyLimit: opts.tagGlobalDailyLimit ?? 400,
+      aiTestCounters: opts.aiTestCounters ?? false,
+    });
+  const app = () => appWith(createFakeClothingTagger());
+
+  const headers = (cookie?: string) => ({
+    origin: ORIGIN,
+    [CLIENT_IP_HEADER]: `10.7.${randomBytes(1)[0]}.${randomBytes(1)[0]}`,
+    ...(cookie ? { cookie } : {}),
+  });
+  const call = (a: ReturnType<typeof createApp>, cookie: string, path: string, init: { method?: string; body?: unknown } = {}) =>
+    a.request(path, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers: { ...headers(cookie), "content-type": "application/json" },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  const SHADES = ["#f3ede2", "#36393b", "#1f1e1d", "#e9dcc3", "#c8a27a", "#6b4a33"];
+  /** Uploads one photo; the fake tagger types it by color (cream top, charcoal bottom, black shoes, ...). */
+  const upload = async (a: ReturnType<typeof createApp>, cookie: string, shade?: string) => {
+    const bytes = shade ? await sharp({ create: { width: 600, height: 800, channels: 3, background: shade } }).jpeg().toBuffer() : photo;
+    const form = new FormData();
+    form.append("photo", new File([new Uint8Array(bytes)], "piece.jpg", { type: "image/jpeg" }));
+    return a.request("/api/wardrobe", { method: "POST", headers: headers(cookie), body: form });
+  };
+
+  /** A student who has done steps 1–2 (inspiration skipped) and is on the wardrobe step. */
+  async function student(a: ReturnType<typeof createApp>, name = "Maya", toWardrobe = true) {
+    const email = `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.test`;
+    const res = await a.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { ...headers(), "content-type": "application/json" },
+      body: JSON.stringify({ name, email, password: "correct-horse-1" }),
+    });
+    const cookie = res.headers.getSetCookie().find((h) => h.startsWith("sola.session_token="))!.split(";")[0];
+    expect((await call(a, cookie, "/api/onboarding/style", { body: answers })).status).toBe(200);
+    if (toWardrobe) {
+      const skip = await call(a, cookie, "/api/onboarding/inspiration/complete", { body: { skipAnalysis: true } });
+      expect(((await skip.json()) as Json).step).toBe("wardrobe");
+    }
+    const me = (await (await call(a, cookie, "/api/auth/get-session")).json()) as Json;
+    return { cookie, id: me.user.id as string };
+  }
+
+  it("inspiration can be skipped for now, but not completed without a summary otherwise", async () => {
+    const a = app();
+    const { cookie } = await student(a, "Skip", false);
+    expect((await call(a, cookie, "/api/onboarding/inspiration/complete", { body: {} })).status).toBe(409);
+    expect(((await (await call(a, cookie, "/api/onboarding/inspiration/complete", { body: { skipAnalysis: true } })).json()) as Json).step).toBe("wardrobe");
+  });
+
+  it("blocks wardrobe uploads before the wardrobe step", async () => {
+    const a = app();
+    const { cookie } = await student(a, "Early", false);
+    expect((await upload(a, cookie)).status).toBe(409);
+  });
+
+  it("full flow with AI tags: 5 pieces → review → done (+ events)", async () => {
+    const a = app();
+    const { cookie, id } = await student(a);
+    expect((await call(a, cookie, "/api/onboarding/wardrobe/complete", { body: {} })).status).toBe(409);
+    for (let i = 0; i < 5; i++) {
+      const res = await upload(a, cookie, SHADES[i]);
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as Json).tagging).toBe("tagged");
+    }
+    const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+    expect(view.items.map((i: Json) => i.category)).toEqual(["top", "bottom", "shoes", "dress", "outerwear"]);
+    expect(view.items[0]).toMatchObject({ name: "Cream knit sweater", colors: ["cream"], aiTagged: true });
+    expect(view.items[0].url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(view.missingForOutfits).toEqual([]);
+    expect(view.limits).toEqual({ min: 5, goal: 10, max: 100 });
+
+    expect(((await (await call(a, cookie, "/api/onboarding/wardrobe/complete", { body: {} })).json()) as Json).step).toBe("review");
+    expect(((await (await call(a, cookie, "/api/onboarding/review/complete", { body: {} })).json()) as Json).step).toBe("done");
+    const { rows } = await db.owner.query<{ name: string; n: number }>(
+      "select name, count(*)::int as n from events where user_id = $1 group by name order by name",
+      [id],
+    );
+    expect(rows).toEqual([
+      { name: "item_uploaded", n: 5 },
+      { name: "onboarding_completed", n: 1 },
+    ]);
+    // Adding pieces keeps working after onboarding ("at any time").
+    expect((await upload(a, cookie)).status).toBe(201);
+  });
+
+  it("without AI the student picks types; untyped pieces don't count", async () => {
+    const off = appWith(null);
+    const { cookie } = await student(off, "Manual");
+    for (let i = 0; i < 5; i++) {
+      const res = (await (await upload(off, cookie)).json()) as Json;
+      expect(res.tagging).toBe("off");
+      expect(res.item).toMatchObject({ category: null, colors: [], name: "", aiTagged: false });
+    }
+    const view = (await (await call(off, cookie, "/api/wardrobe")).json()) as Json;
+    expect(view.taggingAvailable).toBe(false);
+    expect((await call(off, cookie, "/api/onboarding/wardrobe/complete", { body: {} })).status).toBe(409);
+
+    const types = ["top", "bottom", "shoes", "bag", "accessory"];
+    for (const [i, item] of view.items.entries()) {
+      const res = await call(off, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: { category: types[i], colors: ["black"], name: `Piece ${i}` } });
+      expect(res.status).toBe(200);
+    }
+    expect(((await (await call(off, cookie, "/api/onboarding/wardrobe/complete", { body: {} })).json()) as Json).step).toBe("review");
+  });
+
+  it("validates edits, and marks AI-tagged pieces the student corrected", async () => {
+    const a = app();
+    const { cookie, id } = await student(a, "Edit");
+    const item = ((await (await upload(a, cookie)).json()) as Json).item;
+    for (const bad of [{}, { category: "hat" }, { colors: [] }, { colors: ["black", "black"] }, { colors: ["a", "b"] }, { name: "x".repeat(61) }, { extra: 1 }]) {
+      expect((await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await call(a, cookie, "/api/wardrobe/not-a-uuid", { method: "PATCH", body: { name: "x" } })).status).toBe(404);
+    const res = (await (await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: { category: "outerwear" } })).json()) as Json;
+    expect(res.item).toMatchObject({ category: "outerwear", name: "Cream knit sweater", colors: ["cream"] });
+    const { rows } = await db.owner.query("select user_corrected from clothing_items where user_id = $1", [id]);
+    expect(rows).toEqual([{ user_corrected: true }]);
+  });
+
+  it("deleting a piece removes the photo too", async () => {
+    const a = app();
+    const { cookie } = await student(a, "Del");
+    const item = ((await (await upload(a, cookie)).json()) as Json).item;
+    const before = storage.keys().length;
+    expect((await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "DELETE" })).status).toBe(200);
+    expect(storage.keys().length).toBe(before - 1);
+    expect(((await (await call(a, cookie, "/api/wardrobe")).json()) as Json).items).toEqual([]);
+    expect((await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "DELETE" })).status).toBe(404);
+  });
+
+  describe("AI tagging safeguards", () => {
+    it("over the global tag limit, pieces are still saved untagged (no call)", async () => {
+      const tagger = createFakeClothingTagger();
+      const limited = appWith(tagger, { tagGlobalDailyLimit: 0 });
+      const { cookie } = await student(limited, "Limit");
+      const res = (await (await upload(limited, cookie)).json()) as Json;
+      expect(res).toMatchObject({ tagging: "limit", item: { category: null } });
+      expect(tagger.calls).toBe(0);
+    });
+
+    it("a failed call (nothing billed) is refunded; the piece is saved untagged", async () => {
+      const failing: ClothingTagger = { tag: async () => Promise.reject(new TaggingUnavailable("outage")) };
+      const a = appWith(failing);
+      const { cookie, id } = await student(a, "Fail");
+      expect(((await (await upload(a, cookie)).json()) as Json).tagging).toBe("unavailable");
+      expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: false })).toBe(0);
+    });
+
+    it("an unrecognized photo (billed) uses the slot", async () => {
+      const a = appWith({ tag: async () => ({ kind: "unrecognized" }) });
+      const { cookie, id } = await student(a, "Unrec");
+      expect(((await (await upload(a, cookie)).json()) as Json).tagging).toBe("unrecognized");
+      expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: false })).toBe(1);
+    });
+
+    it("fake-AI runs count apart from live students (test: counters)", async () => {
+      const a = appWith(createFakeClothingTagger(), { aiTestCounters: true });
+      const { cookie, id } = await student(a, "Test");
+      await upload(a, cookie);
+      expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: true })).toBe(1);
+      expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: false })).toBe(0);
+      const { rows } = await db.owner.query<{ scope: string }>("select scope from ai_usage_daily where scope like 'test:%' order by scope");
+      expect(rows.map((r) => r.scope)).toEqual(["test:tag:global", `test:tag:user:${id}`]);
+    });
+  });
+
+  describe("cross-account isolation", () => {
+    it("a student can't see, edit or delete another student's pieces", async () => {
+      const a = app();
+      const maya = await student(a, "Maya");
+      const noa = await student(a, "Noa");
+      const item = ((await (await upload(a, maya.cookie)).json()) as Json).item;
+      expect(((await (await call(a, noa.cookie, "/api/wardrobe")).json()) as Json).items).toEqual([]);
+      expect((await call(a, noa.cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: { name: "mine now" } })).status).toBe(404);
+      expect((await call(a, noa.cookie, `/api/wardrobe/${item.id}`, { method: "DELETE" })).status).toBe(404);
+      expect(((await (await call(a, maya.cookie, "/api/wardrobe")).json()) as Json).items[0].name).toBe(item.name);
+    });
+
+    it("repo functions only touch the given user's rows", async () => {
+      const a = await insertUser(db.app!, "A");
+      const b = await insertUser(db.app!, "B");
+      await ensureProfile(db.app!, a, "A");
+      const item = await addItem(db.app!, a, { imagePath: newPhotoKey("wardrobe", a), category: "top", colors: ["black"], name: "Tee", aiTagged: false }, 100);
+      expect(await listItems(db.app!, b)).toEqual([]);
+      expect(await updateItem(db.app!, b, item!.id, { name: "x" })).toBeNull();
+      expect(await deleteItem(db.app!, b, item!.id)).toBeNull();
+      expect((await listItems(db.app!, a)).map((i) => i.name)).toEqual(["Tee"]);
+    });
+  });
+
+  it("the review step can't be completed early", async () => {
+    const a = app();
+    const { cookie } = await student(a, "Rush");
+    expect(((await (await call(a, cookie, "/api/onboarding/review/complete", { body: {} })).json()) as Json).error).toBe(WARDROBE_COPY.wrongStep);
+  });
+});

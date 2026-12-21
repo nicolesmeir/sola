@@ -31,12 +31,12 @@ test("signed-in students get the shell, with Continue setup until onboarding is 
   await page.goto("/stylist");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-  const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+  // Desktop: the header nav; mobile: the bottom tab bar (each is hidden on the other size).
+  const nav = isMobile ? page.locator("nav.fixed") : page.getByRole("banner").getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "AI Stylist" })).toHaveAttribute("aria-current", "page");
-  for (const soon of ["My Wardrobe", "My Style"]) {
-    await expect(nav.getByText(soon)).toBeVisible();
-    await expect(nav.getByRole("link", { name: soon })).toHaveCount(0); // not built yet: no link
-  }
+  await expect(nav.getByRole("link", { name: "My Wardrobe" })).toHaveAttribute("href", "/wardrobe");
+  await expect(nav.getByText("My Style")).toBeVisible();
+  await expect(nav.getByRole("link", { name: "My Style" })).toHaveCount(0); // not built yet: no link
   // Mobile gets the bottom tab bar; desktop gets the header nav.
   const bottom = page.locator("nav.fixed");
   if (isMobile) await expect(bottom).toBeVisible();

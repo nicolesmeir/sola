@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryStorage, isOwnInspirationKey, newInspirationKey } from "./photos.js";
+import { createMemoryStorage, isOwnInspirationKey, isOwnPhotoKey, newInspirationKey, newPhotoKey } from "./photos.js";
 
 const maya = "6f1c2f2e-6a0b-4d8e-9a43-1f7c0b9d2e11";
 const noa = "0b8f3c1d-2e4a-4f6b-8c9d-7e5a3b1c2d40";
@@ -36,5 +36,16 @@ describe("memory storage (local/tests only)", () => {
     expect(await s.displayUrl(key)).toBe(`data:image/jpeg;base64,${Buffer.from("jpeg").toString("base64")}`);
     await s.delete(key);
     await expect(s.get(key)).rejects.toThrow();
+  });
+});
+
+describe("wardrobe keys", () => {
+  it("live in their own folder and never pass as another kind or user", () => {
+    const key = newPhotoKey("wardrobe", maya);
+    expect(key).toMatch(new RegExp(`^wardrobe/${maya}/[0-9a-f-]{36}\\.jpg$`));
+    expect(isOwnPhotoKey("wardrobe", maya, key)).toBe(true);
+    expect(isOwnPhotoKey("wardrobe", noa, key)).toBe(false);
+    expect(isOwnPhotoKey("inspiration", maya, key)).toBe(false);
+    expect(isOwnInspirationKey(maya, key)).toBe(false);
   });
 });

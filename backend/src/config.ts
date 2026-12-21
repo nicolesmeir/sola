@@ -13,6 +13,8 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   /** Spending safeguard: Claude style analyses per UTC day for all students together. */
   AI_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(500).default(40),
+  /** Spending safeguard: Haiku clothing tags per UTC day for all students together. */
+  AI_TAG_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(5000).default(400),
 
   /** Private Railway Bucket for photos (Railway reference variables). */
   BUCKET_ENDPOINT: z.url().optional(),

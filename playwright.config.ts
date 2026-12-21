@@ -23,6 +23,9 @@ process.env.E2E_BACKEND_URL ??= deployed ? "" : `http://localhost:${BACKEND_PORT
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
+  // Locally, the single-process TLS proxy and the remote Neon database are the bottleneck:
+  // with the upload-heavy wardrobe specs, more workers made stylesheet requests stall.
+  workers: process.env.CI ? undefined : 3,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],

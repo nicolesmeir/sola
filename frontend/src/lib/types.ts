@@ -60,6 +60,8 @@ export type InspirationView = {
   summary: StyleSummary | null;
   analysesLeft: number;
   limits: { min: number; max: number };
+  /** false when no API key is configured (analysis is off; the page says so). */
+  analysisAvailable: boolean;
 };
 
 export type OnboardingStep = "style" | "inspiration" | "wardrobe" | "review" | "done";
