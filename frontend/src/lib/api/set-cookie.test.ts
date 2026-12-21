@@ -44,3 +44,11 @@ describe("isAuthCookie", () => {
     expect(isAuthCookie("solar")).toBe(false);
   });
 });
+
+describe("authCookieDeletion", () => {
+  it("marks __Secure- deletions Secure and keeps the original attributes", async () => {
+    const { authCookieDeletion } = await import("@/lib/auth/cookies");
+    expect(authCookieDeletion("__Secure-sola.session_token")).toMatchObject({ secure: true, path: "/", httpOnly: true, sameSite: "lax", maxAge: 0 });
+    expect(authCookieDeletion("sola.session_token")).toMatchObject({ secure: false, path: "/", maxAge: 0 });
+  });
+});

@@ -29,6 +29,6 @@
 | Database | `backend/src/**/*.db.test.ts` (Vitest on real Postgres: migrations, restricted app role, cross-account isolation). Each test file gets its own throwaway schema and role | CI: automatic. Locally: `npm run test:db:neon -w backend` (temporary Neon branch from `dev`, deleted afterwards) |
 | E2E regression | `e2e/*.spec.ts` (Playwright, desktop + Pixel 7 viewports, axe WCAG 2.0 AA checks, backend API checks) | `npm run build && npm run test:e2e` |
 
-- E2E starts local production builds of the frontend (:3100) and backend (:4100). To run it against a deployed **dev** environment: `E2E_BASE_URL=https://<dev-url> npm run test:e2e`. The backend specs are skipped there, because the backend is private. Never point it at production.
+- E2E runs **over HTTPS** like Railway: a test-only TLS proxy (`scripts/https-proxy.mjs`, throwaway self-signed cert, needs `openssl`) on :3443 in front of the frontend (:3100) and backend (:4100). Browsers then enforce real `__Secure-` cookie rules (see `e2e/session-cookies.spec.ts`). To run it against a deployed **dev** environment: `E2E_BASE_URL=https://<dev-url> npm run test:e2e`. The backend specs are skipped there, because the backend is private. Never point it at production.
 - First time only: `npx playwright install chromium`.
 - Tests never use real user data. Each test creates its own throwaway accounts on a dev or test database.

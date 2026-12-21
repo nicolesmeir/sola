@@ -80,6 +80,7 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 - Better Auth (`backend/src/auth.ts`): email + password, **no email verification** (pilot decision), 7-day sessions refreshed daily, HttpOnly + SameSite=Lax cookies, DB-backed rate limits (sign-in/sign-up 5/min per IP), and server-side sign-up validation with the same copy as the form.
 - Every non-GET backend request (auth included) must carry the frontend's exact Origin (`BETTER_AUTH_URL`). Every `/api/*` app route requires a session, and the user id **always** comes from the session.
 - Onboarding moves forward only through step-specific endpoints (e.g. `POST /api/onboarding/style` saves answers and advances). There is deliberately no generic "advance" endpoint.
+- Auth cookies are set and **deleted** only through `authCookieAttributes`/`authCookieDeletion` (`lib/auth/cookies.ts`). Never `cookies().delete()`: it sends no `Secure`, and browsers silently keep `__Secure-` cookies.
 - `proxy.ts` only does optimistic redirects (cookie present or not). Pages call `requireProfile()` → `GET /api/me`. An invalid cookie goes to `/session/expired`, which clears it (only after the backend confirms it's invalid) and sends the user to `/login`.
 - Values both sides must agree on (questionnaire option ids, onboarding order, cookie prefix, IP header) are checked by `scripts/contracts.test.mjs`.
 
@@ -121,7 +122,7 @@ Run from the repo root. Each script runs in both workspaces.
 - `npm run dev`: frontend on http://localhost:3000 and backend on http://localhost:4000 (`dev:frontend` / `dev:backend` for one). The frontend needs `frontend/.env.local` (`BACKEND_URL`), and the backend needs `backend/.env` (Neon `dev` URLs, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`); see the `.env.example` files
 - `npm run lint` · `npm run typecheck`: lint / typecheck both workspaces plus `e2e/` (frontend `typecheck` runs `next typegen` first)
 - `npm test`: unit tests (Vitest; `frontend/src/**/*.test.ts`, `backend/src/**/*.test.ts`) + frontend/backend contract tests
-- `npm run test:e2e` — E2E regression (Playwright, `e2e/`, desktop + mobile + axe WCAG AA + full sign-up/log-in flow). Needs `npm run build` first, a migrated database in `backend/.env` (locally the Neon `dev` branch; test accounts only) and, once only, `npx playwright install chromium`
+- `npm run test:e2e` — E2E regression **over HTTPS** (test-only TLS proxy on :3443, so `__Secure-` cookies behave as on Railway; Playwright, `e2e/`, desktop + mobile + axe WCAG AA + full sign-up/log-in flow + session-cookie regression). Needs `npm run build` first, a migrated database in `backend/.env` (locally the Neon `dev` branch; test accounts only) and, once only, `npx playwright install chromium`
 - `npm run security` — `npm audit` (prod deps) + secret scan
 - `npm run check` — the full pre-PR gate: lint → typecheck → unit → build → E2E → security. Also run `npm run test:db:neon -w backend` before a PR that touches `backend/`
 - `npm run build`: production build of both workspaces

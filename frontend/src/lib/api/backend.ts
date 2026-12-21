@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { isAuthCookie, SESSION_COOKIE_NAMES } from "@/lib/auth/cookies";
+import { authCookieAttributes, authCookieDeletion, isAuthCookie, SESSION_COOKIE_NAMES } from "@/lib/auth/cookies";
 import { parseSetCookie } from "./set-cookie";
 
 /**
@@ -53,16 +53,24 @@ export async function relayAuthCookies(res: Response) {
     const c = parseSetCookie(header);
     if (!c || !isAuthCookie(c.name)) continue;
     const { name, value, ...options } = c;
-    if (!value || options.maxAge === 0) jar.delete(name);
-    else jar.set(name, value, { ...options, httpOnly: true, sameSite: options.sameSite ?? "lax", path: "/" });
+    if (!value || options.maxAge === 0) jar.set(name, "", authCookieDeletion(name));
+    else {
+      const base = authCookieAttributes(name);
+      jar.set(name, value, { ...options, ...base, sameSite: options.sameSite ?? base.sameSite, secure: base.secure || options.secure });
+    }
   }
 }
 
-/** Removes SOLA's session cookies from the browser (Server Actions and Route Handlers only). */
+/**
+ * Removes SOLA's session cookies from the browser (Server Actions and Route Handlers only).
+ * Uses explicit deletions with matching attributes (Secure for `__Secure-` names), because
+ * a plain `delete()` sends no Secure flag and browsers then keep `__Secure-` cookies.
+ */
 export async function clearAuthCookies() {
   const jar = await cookies();
-  for (const name of SESSION_COOKIE_NAMES) jar.delete(name);
-  for (const c of jar.getAll()) if (isAuthCookie(c.name)) jar.delete(c.name);
+  const names = new Set<string>(SESSION_COOKIE_NAMES);
+  for (const c of jar.getAll()) if (isAuthCookie(c.name)) names.add(c.name);
+  for (const name of names) jar.set(name, "", authCookieDeletion(name));
 }
 
 function hostOrigin(h: Headers) {
