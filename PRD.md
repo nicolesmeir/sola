@@ -191,17 +191,36 @@ Outfit Generation: Recommend clothing combinations based on the user's existing 
 * Support the complete workflow from registration to outfit selection.
 
 6.8 Current Development Status
-Currently Implemented: Initial user interface prototype.
+Updated 2026-12-21.
+
+Currently Implemented:
+
+* Responsive web app with the welcome, sign-up and log-in screens, and the accessibility statement.
+* User accounts: email and password registration, login, and secure sessions.
+* Onboarding step 1: the personal style questionnaire, with answers saved per user.
+* Database with per-user data isolation, deployed to a cloud development environment.
+* Automated testing (unit, database, end-to-end over HTTPS, accessibility) and a security review before every change.
+
 Planned Implementation:
 
-1. User authentication and database integration.
-2. Digital wardrobe storage and AI clothing recognition.
-3. Style questionnaire and inspiration image analysis.
+1. Inspiration image upload and AI style analysis (onboarding step 2).
+2. Digital wardrobe storage and AI clothing recognition (onboarding steps 3–4).
+3. Main app screens and navigation, including log out.
 4. AI stylist chat and personalized outfit generation.
 5. Visual outfit collages.
-6. End-to-end testing and improvements.
+6. Pilot metrics, end-to-end testing and improvements, then the production release.
 
-The specific technology stack will be determined during development.
+6.9 Technology Stack
+The technology stack was chosen during development (course requirements included Neon, Railway, separate frontend and backend, and a main/dev branch workflow).
+
+* Frontend: Next.js 16 (React, TypeScript) with Tailwind CSS, in its own frontend/ folder. Responsive, mobile-first.
+* Backend: Node.js and TypeScript API (Hono), in its own backend/ folder. It is private: only the frontend's server reaches it.
+* Authentication: Better Auth (email and password), with secure HTTP-only cookies and rate-limited sign-in and sign-up.
+* Database: Neon Postgres, with separate production and development branches. The app connects with a restricted database role, and each user can only access their own data.
+* Image storage (planned with the wardrobe and inspiration features): Railway Buckets, private, with short-lived signed links.
+* AI: Anthropic Claude for clothing recognition, style analysis and outfit generation, called only from the backend.
+* Hosting: Railway, with a production environment (from the main branch) and a development environment (from the dev branch), each with a public frontend service and a private backend service.
+* Quality and security: GitHub branch protection, required automated checks on every pull request (lint, type checks, unit, database and end-to-end tests over HTTPS, accessibility checks, dependency audit, secret scanning, CodeQL), and a security review before each pull request.
 7. Success Criteria and Testing
 7.1 Testing Objective
 Verify that SOLA delivers a simple, functional, and personalized outfit-planning experience.
