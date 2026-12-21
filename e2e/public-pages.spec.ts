@@ -52,3 +52,20 @@ test.describe("site chrome", () => {
     });
   }
 });
+
+test.describe("design", () => {
+  // Guards against an unstyled page (e.g. CSS blocked by a header or a failed asset).
+  for (const path of ["/", "/login", "/signup"]) {
+    test(`${path} loads the Quiet Atelier styles`, async ({ page }) => {
+      await page.goto(path);
+      const style = await page.evaluate(() => ({
+        background: getComputedStyle(document.body).backgroundColor,
+        headingFont: getComputedStyle(document.querySelector("h1")!).fontFamily,
+        bodyFont: getComputedStyle(document.body).fontFamily,
+      }));
+      expect(style.background).toBe("rgb(251, 249, 246)"); // --color-background #fbf9f6
+      expect(style.headingFont).toMatch(/playfair/i);
+      expect(style.bodyFont).toMatch(/jakarta/i);
+    });
+  }
+});
