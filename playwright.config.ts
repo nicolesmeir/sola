@@ -60,7 +60,16 @@ export default defineConfig({
           command: "npm run start -w backend",
           // Fake AI and in-memory photos: E2E never calls the paid API or the bucket, even
           // if backend/.env holds real keys (the backend refuses these flags when deployed).
-          env: { PORT: String(BACKEND_PORT), BETTER_AUTH_URL: baseURL, AI_FAKE: "1", STORAGE_FAKE: "1" },
+          // Fake analyses still reserve daily slots in the shared database (locally the Neon
+          // `dev` branch), so E2E gets the maximum global limit instead of the default 40.
+          // The limits themselves are tested in backend/src/routes/inspiration.db.test.ts.
+          env: {
+            PORT: String(BACKEND_PORT),
+            BETTER_AUTH_URL: baseURL,
+            AI_FAKE: "1",
+            STORAGE_FAKE: "1",
+            AI_GLOBAL_DAILY_LIMIT: "500",
+          },
           url: `http://localhost:${BACKEND_PORT}/health`,
           reuseExistingServer: !process.env.CI,
           timeout: 30_000,

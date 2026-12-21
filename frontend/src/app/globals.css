@@ -151,3 +151,19 @@
     animation: none !important;
   }
 }
+
+/* Loading hints that should only appear if a wait is noticeable (app shell fallback). */
+@keyframes sola-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+.sola-delayed-fade {
+  opacity: 0;
+  animation: sola-fade-in 0.4s ease-out 1.5s forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sola-delayed-fade {
+    animation-duration: 0s;
+  }
+}

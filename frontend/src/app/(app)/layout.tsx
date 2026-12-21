@@ -14,7 +14,13 @@ import { requireProfile, STEP_PATH } from "@/lib/onboarding/guard";
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <Suspense fallback={<ShellFrame />}>
+    <Suspense
+      fallback={
+        <ShellFrame>
+          <WakingUp />
+        </ShellFrame>
+      }
+    >
       <Shell>{children}</Shell>
     </Suspense>
   );
@@ -57,5 +63,17 @@ function ShellFrame({ account, children }: { account?: React.ReactNode; children
       </main>
       <BottomNav />
     </div>
+  );
+}
+
+/**
+ * Shown while the page waits for the backend, e.g. when SOLA wakes from sleep (up to ~45 s).
+ * Fades in only after 1.5 s, so ordinary fast loads don't flash it.
+ */
+function WakingUp() {
+  return (
+    <p role="status" className="sola-delayed-fade mx-auto max-w-md px-margin-mobile py-space-2xl text-center text-body-md font-light text-on-surface-variant">
+      Getting your atelier ready…
+    </p>
   );
 }
