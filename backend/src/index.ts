@@ -49,8 +49,6 @@ const analyzer =
     : services.ai === "fake"
       ? createFakeStyleAnalyzer()
       : null;
-// Names only, never values.
-console.log(`[startup] photos: ${services.storage}, style analysis: ${services.ai}, global daily limit: ${config.AI_GLOBAL_DAILY_LIMIT}`);
 
 const app = createApp({
   auth,
