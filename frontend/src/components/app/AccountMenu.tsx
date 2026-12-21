@@ -1,0 +1,67 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { LogoutButton } from "@/components/auth/LogoutButton";
+import { Icon } from "@/components/ui/Icon";
+
+/** Avatar button (top right, as in Stitch) opening a small account menu with Log out. */
+export function AccountMenu({ initial, name }: { initial: string | null; name: string | null }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!panelRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    panelRef.current?.querySelector<HTMLElement>("button, a")?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label="Account menu"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary transition-opacity hover:opacity-80"
+      >
+        {initial ? <span className="text-label-md font-medium">{initial}</span> : <Icon name="person" size={18} />}
+      </button>
+
+      {open && (
+        <div
+          ref={panelRef}
+          id={menuId}
+          className="absolute top-12 right-0 z-50 w-56 rounded-xl border border-surface-variant bg-surface-container-lowest p-2 shadow-[0_24px_48px_-12px_rgba(31,30,29,0.12)]"
+        >
+          {name && (
+            <p className="px-3 pt-2 pb-3 font-serif text-title-editorial text-on-surface">{name}</p>
+          )}
+          <LogoutButton
+            withIcon
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-body-sm text-on-surface hover:bg-blush-wash"
+          />
+        </div>
+      )}
+    </div>
+  );
+}

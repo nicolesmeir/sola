@@ -1,0 +1,97 @@
+import { randomBytes } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+/** App shell + logout, over HTTPS (real `__Secure-` cookies). Fresh throwaway accounts only. */
+const PASSWORD = "e2e-correct-horse-1";
+const newEmail = () => `e2e.shell.${Date.now()}.${randomBytes(3).toString("hex")}@example.test`;
+const newIp = () => `10.${[0, 0, 0].map(() => randomBytes(1)[0]).join(".")}`.replace(/\.(\d+)$/, (_, d) => `.${Math.max(1, Number(d))}`);
+
+test.beforeEach(async ({ page, baseURL }) => {
+  const ip = newIp();
+  await page.route(`${baseURL}/**`, (route) => route.continue({ headers: { ...route.request().headers(), "x-real-ip": ip } }));
+});
+
+const hasSession = async (context: BrowserContext) =>
+  (await context.cookies()).some((c) => c.name.endsWith("sola.session_token"));
+
+async function signUp(page: Page, name = "Maya") {
+  const email = newEmail();
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill(name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/style$/);
+  return email;
+}
+
+test("signed-in students get the shell, with Continue setup until onboarding is done", async ({ page, isMobile }) => {
+  await signUp(page);
+  await page.goto("/stylist");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+  await expect(nav.getByRole("link", { name: "AI Stylist" })).toHaveAttribute("aria-current", "page");
+  for (const soon of ["My Wardrobe", "My Style"]) {
+    await expect(nav.getByText(soon)).toBeVisible();
+    await expect(nav.getByRole("link", { name: soon })).toHaveCount(0); // not built yet: no link
+  }
+  // Mobile gets the bottom tab bar; desktop gets the header nav.
+  const bottom = page.locator("nav.fixed");
+  if (isMobile) await expect(bottom).toBeVisible();
+  else await expect(bottom).toBeHidden();
+
+  const banner = page.getByText("Finish your style setup to unlock outfits.");
+  await expect(banner).toBeVisible();
+  await page.getByRole("link", { name: "Continue setup" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/style$/);
+});
+
+test("log out from the account menu removes the session; logging in again works", async ({ page, context }) => {
+  const email = await signUp(page, "Noa");
+  await page.goto("/stylist");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByText("Noa", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => hasSession(context)).toBe(false);
+  await page.goto("/stylist");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Enter Your Atelier" }).click();
+  await expect(page).toHaveURL(/\/stylist$/);
+  expect(await hasSession(context)).toBe(true);
+});
+
+test("log out works during onboarding too", async ({ page, context }) => {
+  await signUp(page);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => hasSession(context)).toBe(false);
+});
+
+test("the account menu works from the keyboard", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keyboard navigation is a desktop concern");
+  await signUp(page);
+  await page.goto("/stylist");
+  const avatar = page.getByRole("button", { name: "Account menu" });
+  await avatar.focus();
+  await page.keyboard.press("Enter");
+  await expect(avatar).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(avatar).toHaveAttribute("aria-expanded", "false");
+  await expect(avatar).toBeFocused();
+});
+
+test("the shell has no WCAG 2.0 A/AA violations", async ({ page }) => {
+  await signUp(page);
+  await page.goto("/stylist");
+  await page.waitForLoadState("networkidle");
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+});

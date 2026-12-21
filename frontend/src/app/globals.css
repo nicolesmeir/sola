@@ -44,6 +44,8 @@
   --color-blush: #e8b4b8;
   --color-blush-deep: #c47c83;
   --color-blush-wash: #fdf6f7;
+  /* Same hue as blush-deep, deep enough for small text: 5.5:1 on blush-wash/background (WCAG AA). */
+  --color-blush-ink: #a24951;
 
   --color-error: #ba1a1a;
   --color-error-container: #ffdad6;
@@ -127,6 +129,13 @@
   letter-spacing: var(--text-label-caps--letter-spacing);
   font-weight: 600;
   text-transform: uppercase;
+}
+
+/* Mobile bottom tab bar (app shell): keep the end of the page, footer included, visible above it. */
+@media (max-width: 767px) {
+  body:has([data-bottom-nav]) {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
 }
 
 .material-symbols-outlined {
