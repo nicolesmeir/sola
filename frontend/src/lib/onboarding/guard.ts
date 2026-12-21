@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { backendFetch } from "@/lib/api/backend";
 import type { OnboardingStep } from "@/lib/types";
 import { appRedirect, onboardingRedirect, STEP_PATH } from "./steps";
@@ -14,8 +15,11 @@ type Me = {
   profile: { displayName: string | null; onboardingStep: OnboardingStep };
 };
 
-/** Loads the signed-in user's profile from the backend, redirecting if signed out. */
-export async function requireProfile() {
+/**
+ * Loads the signed-in user's profile from the backend, redirecting if signed out.
+ * Cached per request, so the app shell and the page share one /api/me call.
+ */
+export const requireProfile = cache(async function requireProfile() {
   const res = await backendFetch("/api/me");
   if (res.status === 401) redirect(SESSION_EXPIRED_PATH);
   if (!res.ok) throw new Error(`SOLA backend /api/me failed with ${res.status}`);
@@ -25,7 +29,7 @@ export async function requireProfile() {
     displayName: me.profile.displayName,
     step: me.profile.onboardingStep,
   };
-}
+});
 
 /**
  * Onboarding pages: users may revisit earlier steps but not skip ahead.
