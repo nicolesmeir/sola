@@ -15,7 +15,7 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
 const CLIENT_IP_HEADER = "x-sola-client-ip";
 const IP = /^[0-9a-fA-F:.]{2,45}$/;
 
-type Init = { method?: "GET" | "POST" | "PUT"; body?: unknown };
+type Init = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown };
 
 export async function backendFetch(path: string, { method = "GET", body }: Init = {}): Promise<Response> {
   const [jar, incoming] = await Promise.all([cookies(), headers()]);
@@ -36,13 +36,15 @@ export async function backendFetch(path: string, { method = "GET", body }: Init 
   const ip = clientIp(incoming);
   if (ip) out.set(CLIENT_IP_HEADER, ip);
 
-  if (body !== undefined) out.set("content-type", "application/json");
+  // FormData (photo uploads) sets its own multipart content type; everything else is JSON.
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) out.set("content-type", "application/json");
 
   // Retries only while a sleeping backend is still starting (request never sent).
   return whileWaking(() => fetch(`${BACKEND_URL}${path}`, {
     method,
     headers: out,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     cache: "no-store",
     redirect: "manual",
   }));

@@ -1,10 +1,12 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
-import { loadConfig } from "./config.js";
+import { createClaudeStyleAnalyzer, createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
+import { chooseServices, loadConfig } from "./config.js";
 import { getPool } from "./db/pool.js";
 import { assertDifferentUsers, assertRestrictedRole, scrubMigrationCredentials } from "./db/runtime-guard.js";
 import { safeErrorSummary } from "./log.js";
+import { createBucketStorage, createMemoryStorage } from "./storage/photos.js";
 
 // Last resort: never let Node print a raw error object (it can carry DB connection details).
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
@@ -30,7 +32,32 @@ try {
 }
 
 const auth = createAuth({ db, secret: config.BETTER_AUTH_SECRET, baseURL: config.BETTER_AUTH_URL });
-const app = createApp({ auth, db, trustedOrigin: new URL(config.BETTER_AUTH_URL).origin });
+const services = chooseServices(config);
+const storage =
+  services.storage === "bucket"
+    ? createBucketStorage({
+        endpoint: config.BUCKET_ENDPOINT!,
+        region: config.BUCKET_REGION!,
+        bucket: config.BUCKET_NAME!,
+        accessKeyId: config.BUCKET_ACCESS_KEY_ID!,
+        secretAccessKey: config.BUCKET_SECRET_ACCESS_KEY!,
+      })
+    : createMemoryStorage();
+const analyzer =
+  services.ai === "claude"
+    ? createClaudeStyleAnalyzer(config.ANTHROPIC_API_KEY!)
+    : services.ai === "fake"
+      ? createFakeStyleAnalyzer()
+      : null;
+
+const app = createApp({
+  auth,
+  db,
+  trustedOrigin: new URL(config.BETTER_AUTH_URL).origin,
+  storage,
+  analyzer,
+  aiGlobalDailyLimit: config.AI_GLOBAL_DAILY_LIMIT,
+});
 
 // "::" accepts IPv4 and IPv6, so Railway's private network (backend.railway.internal) can reach it.
 serve({ fetch: app.fetch, port: config.PORT, hostname: "::" }, (info) => {

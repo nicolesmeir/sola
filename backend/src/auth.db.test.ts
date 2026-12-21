@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { createApp } from "./app.js";
 import { CLIENT_IP_HEADER, createAuth } from "./auth.js";
+import { createMemoryStorage } from "./storage/photos.js";
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from "./test/db.js";
 
 const ORIGIN = "http://localhost:3000";
@@ -28,7 +30,14 @@ describe.skipIf(!TEST_DATABASE_URL)("auth + profile API (real Postgres, restrict
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
     const auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
-    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN });
+    app = createApp({
+      auth,
+      db: db.app!,
+      trustedOrigin: ORIGIN,
+      storage: createMemoryStorage(),
+      analyzer: createFakeStyleAnalyzer(),
+      aiGlobalDailyLimit: 40,
+    });
   });
   afterAll(async () => db?.cleanup());
 

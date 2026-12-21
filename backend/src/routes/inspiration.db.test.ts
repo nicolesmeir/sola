@@ -1,0 +1,314 @@
+import { randomBytes } from "node:crypto";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { StyleAnalysisUnavailable, type StyleAnalyzer, type StyleInput, type StyleResult } from "../ai/style-analyzer.js";
+import { createFakeStyleAnalyzer } from "../ai/style-analyzer.js";
+import { createApp } from "../app.js";
+import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
+import {
+  acquireAnalysisLock,
+  analysesUsedToday,
+  refundAnalysis,
+  releaseAnalysisLock,
+  reserveAnalysis,
+} from "../db/repos/ai-usage.js";
+import { addInspirationPhoto, getStyleState, removeInspirationPhoto, saveStyleSummary } from "../db/repos/inspiration.js";
+import { ensureProfile } from "../db/repos/profiles.js";
+import { createMemoryStorage, newInspirationKey } from "../storage/photos.js";
+import { createTestDb, insertUser, TEST_DATABASE_URL, type TestDb } from "../test/db.js";
+import { COPY } from "./inspiration.js";
+
+const ORIGIN = "http://localhost:3000";
+const answers = { aesthetic: ["quiet-luxury"], palette: ["warm-neutrals"], silhouette: ["tailored"], occasions: ["lectures"] };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON for assertions
+type Json = any;
+
+/** An analyzer whose next answer each test controls. Counts calls; never touches a network. */
+function scriptedAnalyzer() {
+  const fake = createFakeStyleAnalyzer();
+  let next: "summary" | "refused" | "unusable" | "fail" = "summary";
+  const a: StyleAnalyzer & { calls: number; set(n: typeof next): void } = {
+    calls: 0,
+    set: (n) => (next = n),
+    async analyze(input: StyleInput): Promise<StyleResult> {
+      a.calls += 1;
+      if (next === "fail") throw new StyleAnalysisUnavailable("outage");
+      if (next === "refused") return { kind: "refused" };
+      if (next === "unusable") return { kind: "unusable", reason: "stopped: max_tokens" };
+      return fake.analyze(input);
+    },
+  };
+  return a;
+}
+
+describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres, restricted role)", () => {
+  let db: TestDb;
+  let app: ReturnType<typeof createApp>;
+  let auth: ReturnType<typeof createAuth>;
+  const storage = createMemoryStorage();
+  const analyzer = scriptedAnalyzer();
+  let photo: Buffer;
+
+  beforeAll(async () => {
+    db = await createTestDb({ withAppRole: true });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40 });
+    photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
+  });
+  afterAll(async () => db?.cleanup());
+
+  const headers = (cookie?: string) => ({
+    origin: ORIGIN,
+    [CLIENT_IP_HEADER]: `10.9.${randomBytes(1)[0]}.${randomBytes(1)[0]}`,
+    ...(cookie ? { cookie } : {}),
+  });
+  const call = (cookie: string, path: string, init: { method?: string; body?: unknown } = {}) =>
+    app.request(path, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers: { ...headers(cookie), "content-type": "application/json" },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  const upload = (cookie: string, bytes: Buffer = photo) => {
+    const form = new FormData();
+    form.append("photo", new File([new Uint8Array(bytes)], "look.jpg", { type: "image/jpeg" }));
+    return app.request("/api/inspiration", { method: "POST", headers: headers(cookie), body: form });
+  };
+
+  /** A fresh student who has finished the questionnaire (step: inspiration). */
+  async function student(name = "Maya") {
+    const email = `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.test`;
+    const res = await app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { ...headers(), "content-type": "application/json" },
+      body: JSON.stringify({ name, email, password: "correct-horse-1" }),
+    });
+    const cookie = res.headers.getSetCookie().find((h) => h.startsWith("sola.session_token="))!.split(";")[0];
+    expect((await call(cookie, "/api/onboarding/style", { body: answers })).status).toBe(200);
+    return cookie;
+  }
+
+  it("blocks uploads before the questionnaire is done", async () => {
+    const email = `early.${randomBytes(4).toString("hex")}@example.test`;
+    const res = await app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { ...headers(), "content-type": "application/json" },
+      body: JSON.stringify({ name: "Early", email, password: "correct-horse-1" }),
+    });
+    const cookie = res.headers.getSetCookie().find((h) => h.startsWith("sola.session_token="))!.split(";")[0];
+    expect((await upload(cookie)).status).toBe(409);
+    expect((await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).status).toBe(409);
+  });
+
+  it("full flow: upload 3 → analyze → reuse without a second call → complete → wardrobe", async () => {
+    const cookie = await student();
+    expect((await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).status).toBe(409);
+
+    for (let i = 0; i < 2; i++) expect((await upload(cookie)).status).toBe(201);
+    const tooFew = await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    expect(tooFew.status).toBe(400);
+    expect(((await tooFew.json()) as Json).error).toBe(COPY.tooFew);
+    const third = (await (await upload(cookie)).json()) as Json;
+    expect(third.key).toMatch(/^inspiration\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
+    expect(third.url).toMatch(/^data:image\/jpeg;base64,/);
+
+    const before = analyzer.calls;
+    const first = (await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json;
+    expect(first).toMatchObject({ reused: false, analysesLeft: 1, summary: { aesthetic: "Quiet Luxury & Soft Tailoring" } });
+    const again = (await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json;
+    expect(again).toMatchObject({ reused: true, analysesLeft: 1 });
+    expect(analyzer.calls).toBe(before + 1); // the second request cost nothing
+
+    const view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    expect(view.photos).toHaveLength(3);
+    expect(view.summary.aesthetic).toBe("Quiet Luxury & Soft Tailoring");
+    expect(view.limits).toEqual({ min: 3, max: 8 });
+
+    expect(((await (await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).json()) as Json).step).toBe("wardrobe");
+    expect(((await (await call(cookie, "/api/me")).json()) as Json).profile.onboardingStep).toBe("wardrobe");
+  });
+
+  it("changing the photos clears the summary; editing the answers makes it stale", async () => {
+    const cookie = await student();
+    for (let i = 0; i < 4; i++) await upload(cookie);
+    await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    const { photos } = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+
+    expect((await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: photos[0].key } })).status).toBe(200);
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).toBeNull();
+    expect(storage.keys()).not.toContain(photos[0].key);
+
+    await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).not.toBeNull();
+    await call(cookie, "/api/style/questionnaire", { method: "PUT", body: { ...answers, palette: ["noir-navy"] } });
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).toBeNull();
+    expect((await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).status).toBe(409);
+  });
+
+  it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {
+    const cookie = await student();
+    for (let i = 0; i < 3; i++) await upload(cookie);
+    const analyze = () => call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+
+    analyzer.set("fail");
+    const failed = await analyze();
+    expect(failed.status).toBe(503);
+    expect(((await failed.json()) as Json).analysesLeft).toBe(2); // refunded
+
+    analyzer.set("refused");
+    const refused = await analyze();
+    expect(refused.status).toBe(422);
+    expect(((await refused.json()) as Json).analysesLeft).toBe(1);
+
+    // A billed answer SOLA can't use (e.g. cut off) is not refunded, so it can't be repeated for free.
+    analyzer.set("unusable");
+    const unusable = await analyze();
+    expect(unusable.status).toBe(502);
+    expect(((await unusable.json()) as Json).analysesLeft).toBe(0);
+    const calls = analyzer.calls;
+    const limited = await analyze();
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as Json).error).toBe(COPY.userLimit);
+    expect(analyzer.calls).toBe(calls); // no call once over the limit
+    analyzer.set("summary");
+  });
+
+  it("a real answer after a refusal uses the second slot, then the limit applies", async () => {
+    const cookie = await student();
+    for (let i = 0; i < 3; i++) await upload(cookie);
+    const analyze = () => call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    analyzer.set("refused");
+    expect((await analyze()).status).toBe(422);
+    analyzer.set("summary");
+    expect((await analyze()).status).toBe(200);
+    // New photo → new input, but today's two analyses are used up.
+    await upload(cookie);
+    const calls = analyzer.calls;
+    const limited = await analyze();
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as Json).error).toBe(COPY.userLimit);
+    expect(analyzer.calls).toBe(calls); // no call once over the limit
+  });
+
+  it("stops at 8 photos and rejects files that aren't photos", async () => {
+    const cookie = await student();
+    expect((await upload(cookie, Buffer.from("not an image"))).status).toBe(400);
+    const results = await Promise.all(Array.from({ length: 10 }, () => upload(cookie)));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(8);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(2);
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).photos).toHaveLength(8);
+  });
+
+  it("analysis is switched off (503) without an API key, and costs nothing", async () => {
+    const off = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40 });
+    const cookie = await student();
+    for (let i = 0; i < 3; i++) await upload(cookie);
+    const res = await off.request("/api/onboarding/inspiration/analyze", {
+      method: "POST",
+      headers: { ...headers(cookie), "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as Json).error).toBe(COPY.off);
+    const me = (await (await call(cookie, "/api/auth/get-session")).json()) as Json;
+    expect(await analysesUsedToday(db.app!, me.user.id)).toBe(0);
+  });
+
+  describe("safeguards under concurrency", () => {
+    it("the per-student limit holds when 5 requests race", async () => {
+      const u = await insertUser(db.app!, "Race");
+      const results = await Promise.all(Array.from({ length: 5 }, () => reserveAnalysis(db.app!, u, { user: 2, global: 1000 })));
+      expect(results.filter((r) => r.ok)).toHaveLength(2);
+      expect(await analysesUsedToday(db.app!, u)).toBe(2);
+    });
+
+    it("the global limit holds across students, and a refused user slot leaves global untouched", async () => {
+      const users = await Promise.all(Array.from({ length: 6 }, (_, i) => insertUser(db.app!, `G${i}`)));
+      const { rows } = await db.owner.query<{ count: number }>(
+        "select coalesce(max(count), 0) as count from ai_usage_daily where scope = 'global' and day = (now() at time zone 'utc')::date",
+      );
+      const limit = rows[0].count + 3;
+      const results = await Promise.all(users.map((u) => reserveAnalysis(db.app!, u, { user: 2, global: limit })));
+      expect(results.filter((r) => r.ok)).toHaveLength(3);
+      expect(results.filter((r) => !r.ok && r.limit === "global")).toHaveLength(3);
+      // Students blocked by the global limit kept their own allowance (rolled back).
+      const blocked = users.filter((_, i) => !results[i].ok);
+      for (const u of blocked) expect(await analysesUsedToday(db.app!, u)).toBe(0);
+    });
+
+    it("a limit of 0 allows nothing, even the first call of the day", async () => {
+      const u = await insertUser(db.app!, "Zero");
+      expect(await reserveAnalysis(db.app!, u, { user: 2, global: 0 })).toEqual({ ok: false, limit: "global" });
+      expect(await reserveAnalysis(db.app!, u, { user: 0, global: 1000 })).toEqual({ ok: false, limit: "user" });
+      expect(await analysesUsedToday(db.app!, u)).toBe(0);
+    });
+
+    it("refunds give the slot back once", async () => {
+      const u = await insertUser(db.app!, "Refund");
+      const r = await reserveAnalysis(db.app!, u, { user: 2, global: 1000 });
+      expect(r.ok).toBe(true);
+      if (r.ok) await refundAnalysis(db.app!, u, r.day);
+      expect(await analysesUsedToday(db.app!, u)).toBe(0);
+    });
+
+    it("only one analysis at a time per student; a stale lock can be taken over", async () => {
+      const u = await insertUser(db.app!, "Lock");
+      const tokens = await Promise.all(Array.from({ length: 4 }, () => acquireAnalysisLock(db.app!, u)));
+      expect(tokens.filter(Boolean)).toHaveLength(1);
+      const token = tokens.find(Boolean)!;
+
+      await db.owner.query("update ai_analysis_locks set started_at = now() - interval '10 minutes' where user_id = $1", [u]);
+      const takeover = await acquireAnalysisLock(db.app!, u);
+      expect(takeover).not.toBeNull();
+      await releaseAnalysisLock(db.app!, u, token); // the old request must not release the new lock
+      expect(await acquireAnalysisLock(db.app!, u)).toBeNull();
+      await releaseAnalysisLock(db.app!, u, takeover!);
+      expect(await acquireAnalysisLock(db.app!, u)).not.toBeNull();
+    });
+
+    it("a running analysis makes a second request wait its turn (409)", async () => {
+      const cookie = await student();
+      for (let i = 0; i < 3; i++) await upload(cookie);
+      const me = (await (await call(cookie, "/api/auth/get-session")).json()) as Json;
+      const token = await acquireAnalysisLock(db.app!, me.user.id);
+      const res = await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as Json).error).toBe(COPY.running);
+      await releaseAnalysisLock(db.app!, me.user.id, token!);
+    });
+  });
+
+  describe("cross-account isolation", () => {
+    it("a student can't see, remove or analyze another student's photos", async () => {
+      const maya = await student("Maya");
+      const noa = await student("Noa");
+      const mayaKey = ((await (await upload(maya)).json()) as Json).key as string;
+
+      expect(((await (await call(noa, "/api/inspiration")).json()) as Json).photos).toEqual([]);
+      expect((await call(noa, "/api/inspiration", { method: "DELETE", body: { key: mayaKey } })).status).toBe(404);
+      expect(storage.keys()).toContain(mayaKey);
+      expect(((await (await call(maya, "/api/inspiration")).json()) as Json).photos).toHaveLength(1);
+    });
+
+    it("repo functions only touch the given user's row", async () => {
+      const a = await insertUser(db.app!, "A");
+      const b = await insertUser(db.app!, "B");
+      await ensureProfile(db.app!, a, "A");
+      await ensureProfile(db.app!, b, "B");
+      const keyA = newInspirationKey(a);
+      expect(await addInspirationPhoto(db.app!, a, keyA, 8)).toBe(true);
+      expect(await removeInspirationPhoto(db.app!, b, keyA)).toBe(false);
+      const summary = (await createFakeStyleAnalyzer().analyze({ images: [], answers: {} })) as Extract<StyleResult, { kind: "summary" }>;
+      await saveStyleSummary(db.app!, a, summary.summary, "hash-a");
+      expect((await getStyleState(db.app!, b))?.summary).toBeNull();
+      expect((await getStyleState(db.app!, b))?.photos).toEqual([]);
+      expect((await getStyleState(db.app!, a))?.photos).toEqual([keyA]);
+      expect(await addInspirationPhoto(db.app!, "00000000-0000-0000-0000-000000000000", keyA, 8)).toBe(false);
+    });
+
+    it("the app role can't change the schema of the new tables", async () => {
+      await expect(db.app!.query("drop table ai_usage_daily")).rejects.toThrow();
+      await expect(db.app!.query("alter table ai_analysis_locks add column x int")).rejects.toThrow();
+    });
+  });
+});

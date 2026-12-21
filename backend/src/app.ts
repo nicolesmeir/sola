@@ -3,10 +3,13 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import type { Auth } from "./auth.js";
-import type { Db } from "./db/pool.js";
+import type { StyleAnalyzer } from "./ai/style-analyzer.js";
+import type { TxDb } from "./db/repos/ai-usage.js";
 import { advanceOnboarding, ensureProfile, getProfile, getQuestionnaire, saveQuestionnaire } from "./db/repos/profiles.js";
 import { answersSchema } from "./domain/questionnaire.js";
 import { safeErrorSummary } from "./log.js";
+import { inspirationRoutes } from "./routes/inspiration.js";
+import type { PhotoStorage } from "./storage/photos.js";
 
 /**
  * SOLA API. Private: only the frontend's server code calls it (over Railway's private
@@ -15,14 +18,33 @@ import { safeErrorSummary } from "./log.js";
  * Every /api route except /api/auth/* requires a session. The user id always comes
  * from the verified session, never from the request body or URL.
  */
-export type AppDeps = { auth: Auth; db: Db; trustedOrigin: string };
+export type AppDeps = {
+  auth: Auth;
+  db: TxDb;
+  trustedOrigin: string;
+  storage: PhotoStorage;
+  /** null when no Anthropic API key is configured (analysis switched off). */
+  analyzer: StyleAnalyzer | null;
+  aiGlobalDailyLimit: number;
+};
 type Env = { Variables: { user: { id: string; name: string; email: string } } };
 
-export function createApp({ auth, db, trustedOrigin }: AppDeps) {
+/** Photo uploads (one re-encoded photo per request) may be larger than other requests. */
+export const UPLOAD_PATH = "/api/inspiration";
+const KB = 1024;
+
+export function createApp({ auth, db, trustedOrigin, storage, analyzer, aiGlobalDailyLimit }: AppDeps) {
   const app = new Hono<Env>();
 
   app.use(secureHeaders());
-  app.use("/api/*", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: "Request too large" }, 413) }));
+  const tooLarge = bodyLimit({ maxSize: 32 * KB, onError: (c) => c.json({ error: "Request too large" }, 413) });
+  const uploadLimit = bodyLimit({
+    maxSize: 10 * KB * KB,
+    onError: (c) => c.json({ error: "Please use photos under 8 MB." }, 413),
+  });
+  app.use("/api/*", (c, next) =>
+    (c.req.method === "POST" && c.req.path === UPLOAD_PATH ? uploadLimit : tooLarge)(c, next),
+  );
 
   /** Liveness check for Railway and the E2E suite. Never returns internals. */
   app.get("/health", (c) => c.json({ status: "ok" }));
@@ -49,7 +71,7 @@ export function createApp({ auth, db, trustedOrigin }: AppDeps) {
     await next();
   });
 
-  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*"]) {
+  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*"]) {
     app.use(path, requireTrustedOrigin, requireUser);
   }
 
@@ -101,6 +123,8 @@ export function createApp({ auth, db, trustedOrigin }: AppDeps) {
     const step = await advanceOnboarding(db, user.id, "inspiration");
     return c.json({ step });
   });
+
+  app.route("/", inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 

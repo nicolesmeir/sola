@@ -1,10 +1,13 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, TEST_DATABASE_URL, type TestDb } from "../test/db.js";
 import { migrate, MIGRATIONS_DIR } from "./migrate.js";
+
+/** Every real migration, in order (new ones are picked up automatically). */
+const migrationFiles = async () => (await readdir(MIGRATIONS_DIR)).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
 
 describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
   let db: TestDb;
@@ -20,6 +23,8 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
     );
     expect(rows.map((r) => r.table_name)).toEqual([
       "account",
+      "ai_analysis_locks",
+      "ai_usage_daily",
       "chat_messages",
       "clothing_items",
       "events",
@@ -43,7 +48,7 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
     try {
       const second = await migrate(client);
       expect(second.applied).toEqual([]);
-      expect(second.alreadyApplied).toEqual(["0001_auth.sql", "0002_app_schema.sql", "0003_metric_views.sql"]);
+      expect(second.alreadyApplied).toEqual(await migrationFiles());
     } finally {
       client.release();
     }
@@ -51,7 +56,7 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
 
   it("refuse to run when an applied migration was edited", async () => {
     const dir = await mkdtemp(join(tmpdir(), "sola-migrations-"));
-    for (const f of ["0001_auth.sql", "0002_app_schema.sql", "0003_metric_views.sql"]) {
+    for (const f of await migrationFiles()) {
       const sql = await readFile(new URL(f, MIGRATIONS_DIR), "utf8");
       await writeFile(join(dir, f), f === "0002_app_schema.sql" ? `${sql}\n-- edited` : sql);
     }
@@ -65,16 +70,16 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
 
   it("roll back a failing migration completely", async () => {
     const dir = await mkdtemp(join(tmpdir(), "sola-migrations-"));
-    for (const f of ["0001_auth.sql", "0002_app_schema.sql", "0003_metric_views.sql"]) {
+    for (const f of await migrationFiles()) {
       await writeFile(join(dir, f), await readFile(new URL(f, MIGRATIONS_DIR), "utf8"));
     }
-    await writeFile(join(dir, "0004_broken.sql"), "create table half_done (id int); select * from no_such_table;");
+    await writeFile(join(dir, "9999_broken.sql"), "create table half_done (id int); select * from no_such_table;");
     const client = await db.owner.connect();
     try {
-      await expect(migrate(client, { dir: pathToFileURL(`${dir}/`) })).rejects.toThrow(/0004_broken.sql failed/);
+      await expect(migrate(client, { dir: pathToFileURL(`${dir}/`) })).rejects.toThrow(/9999_broken.sql failed/);
       const { rowCount } = await client.query("select 1 from information_schema.tables where table_schema = $1 and table_name = 'half_done'", [db.schema]);
       expect(rowCount).toBe(0);
-      const { rows } = await client.query("select name from schema_migrations where name = '0004_broken.sql'");
+      const { rows } = await client.query("select name from schema_migrations where name = '9999_broken.sql'");
       expect(rows).toEqual([]);
     } finally {
       client.release();
