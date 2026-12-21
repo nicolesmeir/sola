@@ -2,6 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { authCookieAttributes, authCookieDeletion, isAuthCookie, SESSION_COOKIE_NAMES } from "@/lib/auth/cookies";
 import { parseSetCookie } from "./set-cookie";
+import { whileWaking } from "./wake";
 
 /**
  * Server-side client for the SOLA backend. The browser never calls the backend: Server
@@ -37,13 +38,14 @@ export async function backendFetch(path: string, { method = "GET", body }: Init 
 
   if (body !== undefined) out.set("content-type", "application/json");
 
-  return fetch(`${BACKEND_URL}${path}`, {
+  // Retries only while a sleeping backend is still starting (request never sent).
+  return whileWaking(() => fetch(`${BACKEND_URL}${path}`, {
     method,
     headers: out,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
     redirect: "manual",
-  });
+  }));
 }
 
 /** Copies the backend's auth cookies onto the response to the browser (Server Actions only). */
