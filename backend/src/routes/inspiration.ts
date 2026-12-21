@@ -13,11 +13,12 @@ import type { StyleAnalyzer } from "../ai/style-analyzer.js";
 import { StyleAnalysisUnavailable } from "../ai/style-analyzer.js";
 import {
   acquireAnalysisLock,
-  analysesUsedToday,
-  refundAnalysis,
+  aiCallsToday,
+  refundAiCall,
   releaseAnalysisLock,
-  reserveAnalysis,
+  reserveAiCall,
   type TxDb,
+  type Usage,
 } from "../db/repos/ai-usage.js";
 import {
   addInspirationPhoto,
@@ -44,6 +45,8 @@ export type InspirationDeps = {
   /** null when no API key is configured: analysis is switched off (503). */
   analyzer: StyleAnalyzer | null;
   aiGlobalDailyLimit: number;
+  /** True with the fake AI: its calls are counted apart from live students' (test: scopes). */
+  aiTestCounters: boolean;
 };
 
 type Env = { Variables: { user: { id: string; name: string; email: string } } };
@@ -57,12 +60,13 @@ export const COPY = {
   off: "Style analysis isn't switched on yet. Please try again later.",
   unavailable: "SOLA couldn't analyze your looks right now. Please try again in a moment.",
   refused: "SOLA couldn't analyze these photos. Please try different outfit photos.",
-  analyzeFirst: "Analyze your looks first, so SOLA knows your style.",
+  analyzeFirst: "Analyze your looks first, or continue without analysis for now.",
   wrongStep: "Finish the style questionnaire first.",
 } as const;
 
-export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }: InspirationDeps) {
+export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, aiTestCounters }: InspirationDeps) {
   const app = new Hono<Env>();
+  const usage: Usage = { feature: "analysis", test: aiTestCounters };
 
   /** Step 2 opens after the questionnaire (step ≥ inspiration). */
   async function reachedInspiration(userId: string) {
@@ -71,7 +75,7 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
   }
 
   const isCurrent = (s: StyleState) => !!s.summary && s.summaryHash === styleInputHash(s.photos, s.questionnaire);
-  const analysesLeft = async (userId: string) => Math.max(0, USER_DAILY_ANALYSES - (await analysesUsedToday(db, userId)));
+  const analysesLeft = async (userId: string) => Math.max(0, USER_DAILY_ANALYSES - (await aiCallsToday(db, userId, usage)));
 
   async function view(c: Context<Env>, s: StyleState) {
     const userId = c.get("user").id;
@@ -81,6 +85,8 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
       summary: isCurrent(s) ? s.summary : null,
       analysesLeft: await analysesLeft(userId),
       limits: { min: MIN_INSPIRATION_PHOTOS, max: MAX_INSPIRATION_PHOTOS },
+      /** false when no API key is configured: the page says so honestly. */
+      analysisAvailable: analyzer !== null,
     };
   }
 
@@ -151,7 +157,7 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
     if (!lock) return c.json({ error: COPY.running }, 409);
     try {
       // 3. Daily limits, reserved before any cost is incurred.
-      const slot = await reserveAnalysis(db, userId, { user: USER_DAILY_ANALYSES, global: aiGlobalDailyLimit });
+      const slot = await reserveAiCall(db, userId, { user: USER_DAILY_ANALYSES, global: aiGlobalDailyLimit }, usage);
       if (!slot.ok) {
         return c.json({ error: slot.limit === "user" ? COPY.userLimit : COPY.globalLimit, analysesLeft: 0 }, 429);
       }
@@ -162,7 +168,7 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
         result = await analyzer.analyze({ images, answers: s.questionnaire });
       } catch (err) {
         // 4. No answer came back (nothing billed): the student keeps her analysis for today.
-        await refundAnalysis(db, userId, slot.day);
+        await refundAiCall(db, userId, slot.day, usage);
         if (!(err instanceof StyleAnalysisUnavailable)) console.error(`[ai] style analysis failed: ${safeErrorSummary(err)}`);
         return c.json({ error: COPY.unavailable, analysesLeft: await analysesLeft(userId) }, 503);
       }
@@ -185,12 +191,18 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }:
     }
   });
 
-  /** Finishes step 2 once the current photos have a summary. Moves on to the wardrobe step. */
+  /**
+   * Finishes step 2 and moves on to the wardrobe step: with a summary of the current photos,
+   * or with { skipAnalysis: true } ("Continue without analysis for now"; the student can
+   * analyze later, and outfits then use her questionnaire answers alone).
+   */
   app.post("/api/onboarding/inspiration/complete", async (c) => {
     const userId = c.get("user").id;
     if (!(await reachedInspiration(userId))) return c.json({ error: COPY.wrongStep }, 409);
+    const body = (await c.req.json().catch(() => null)) as { skipAnalysis?: unknown } | null;
     const s = await getStyleState(db, userId);
-    if (!s || !isCurrent(s)) return c.json({ error: COPY.analyzeFirst }, 409);
+    if (!s) return c.json({ error: "Profile not found" }, 404);
+    if (body?.skipAnalysis !== true && !isCurrent(s)) return c.json({ error: COPY.analyzeFirst }, 409);
     const step = await advanceOnboarding(db, userId, "wardrobe");
     return c.json({ step });
   });

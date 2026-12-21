@@ -3,8 +3,8 @@
  * short-lived presigned links. Local development and tests: an in-memory store, which
  * deployed environments refuse (see assertFakesAllowed).
  *
- * Keys are always `inspiration/{userId}/{uuid}.jpg`, made here from the session's user id.
- * Never accept a key from a client without isOwnInspirationKey().
+ * Keys are always `{inspiration|wardrobe}/{userId}/{uuid}.jpg`, made here from the session's
+ * user id. Never accept a key from a client without isOwnPhotoKey().
  */
 import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -22,19 +22,23 @@ export interface PhotoStorage {
 export const DISPLAY_URL_SECONDS = 10 * 60;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const KEY = new RegExp(`^inspiration/(${UUID})/${UUID}\\.jpg$`);
+export type PhotoKind = "inspiration" | "wardrobe";
 
-export function newInspirationKey(userId: string): string {
+/** A new key `{kind}/{userId}/{uuid}.jpg`, always made from the session's user id. */
+export function newPhotoKey(kind: PhotoKind, userId: string): string {
   if (!new RegExp(`^${UUID}$`).test(userId)) throw new Error("invalid user id");
-  return `inspiration/${userId}/${randomUUID()}.jpg`;
+  return `${kind}/${userId}/${randomUUID()}.jpg`;
 }
 
-/** True only for a well-formed inspiration key inside this user's own folder. */
-export function isOwnInspirationKey(userId: string, key: unknown): key is string {
+/** True only for a well-formed key of this kind inside this user's own folder. */
+export function isOwnPhotoKey(kind: PhotoKind, userId: string, key: unknown): key is string {
   if (typeof key !== "string") return false;
-  const m = KEY.exec(key);
+  const m = new RegExp(`^${kind}/(${UUID})/${UUID}\\.jpg$`).exec(key);
   return m !== null && m[1] === userId;
 }
+
+export const newInspirationKey = (userId: string) => newPhotoKey("inspiration", userId);
+export const isOwnInspirationKey = (userId: string, key: unknown): key is string => isOwnPhotoKey("inspiration", userId, key);
 
 export type BucketConfig = {
   endpoint: string;

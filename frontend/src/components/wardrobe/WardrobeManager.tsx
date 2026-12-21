@@ -1,0 +1,435 @@
+"use client";
+
+import { useActionState, useMemo, useRef, useState } from "react";
+import { Icon } from "@/components/ui/Icon";
+import { completeWardrobe, deletePiece, updatePiece, uploadPiece, type Tagging } from "@/app/onboarding/wardrobe/actions";
+import { shrinkPhoto } from "@/lib/inspiration/shrink";
+import { takeFiles } from "@/lib/inspiration/resize";
+import type { Category } from "@/lib/types";
+import {
+  CATEGORIES,
+  CATEGORY_NAMES,
+  COLOR_SWATCHES,
+  COLORS,
+  colorLabel,
+  itemTitle,
+  missingForOutfits,
+  varietyHint,
+  type Color,
+  type WardrobeItem,
+  type WardrobeView,
+} from "@/lib/wardrobe/options";
+
+const TAGGING_NOTE: Record<Exclude<Tagging, "tagged" | "off">, string> = {
+  limit: "SOLA has reached today's automatic tagging limit, so please choose the type yourself.",
+  unrecognized: "SOLA couldn't recognize a piece, so please choose its type.",
+  unavailable: "Automatic tagging didn't respond, so please choose the type yourself.",
+};
+
+/**
+ * Onboarding step 3 (Stitch `digital_wardrobe_setup`) and My Wardrobe (Stitch
+ * `my_wardrobe_digital_closet_simplified`), without the filler. One photo per piece; AI
+ * suggests type, colors and name when it's on; the student can always edit or delete.
+ */
+export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode: "onboarding" | "closet" }) {
+  const { min, goal, max } = initial.limits;
+  const [items, setItems] = useState(initial.items);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [filter, setFilter] = useState<Category | "all">("all");
+  const [editing, setEditing] = useState<WardrobeItem | null>(null);
+  const [continued, continueAction, continuing] = useActionState(completeWardrobe, null);
+
+  const typed = items.filter((i) => i.category !== null).length;
+  const hint = varietyHint(missingForOutfits(items.map((i) => i.category)));
+  const shown = filter === "all" ? items : items.filter((i) => i.category === filter);
+  const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length])), [items]);
+
+  async function addFiles(list: FileList | File[]) {
+    setError(null);
+    setNote(null);
+    const { take, skipped } = takeFiles([...list], items.length, max);
+    if (!take.length) return setError(`Your wardrobe can hold up to ${max} pieces.`);
+    setUploading(true);
+    let failed: string | null = null;
+    let untagged: Exclude<Tagging, "tagged" | "off"> | null = null;
+    for (const [i, file] of take.entries()) {
+      setStatus(`Adding piece ${i + 1} of ${take.length}…`);
+      const form = new FormData();
+      form.append("photo", await shrinkPhoto(file), "piece.jpg");
+      const res = await uploadPiece(form);
+      if ("error" in res) failed = res.error;
+      else {
+        setItems((p) => [...p, res.item]);
+        if (res.tagging !== "tagged" && res.tagging !== "off") untagged = res.tagging;
+      }
+    }
+    setUploading(false);
+    setStatus(null);
+    if (untagged) setNote(TAGGING_NOTE[untagged]);
+    if (failed) setError(failed);
+    else if (skipped) setError(`Only ${max} pieces fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.`);
+  }
+
+  async function quickType(item: WardrobeItem, category: Category) {
+    setError(null);
+    const res = await updatePiece(item.id, { category });
+    if ("error" in res) setError(res.error);
+    else setItems((p) => p.map((x) => (x.id === item.id ? res.item : x)));
+  }
+
+  const uploadButton = (label: string) => (
+    <>
+      <input
+        id="wardrobe-files"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        className="sr-only"
+        disabled={uploading || items.length >= max}
+        onChange={(e) => {
+          if (e.target.files?.length) void addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <label
+        htmlFor="wardrobe-files"
+        className={`label-caps inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-primary-container px-7 text-white transition-colors hover:bg-[#363432] ${
+          uploading || items.length >= max ? "pointer-events-none opacity-50" : ""
+        }`}
+      >
+        <Icon name="add_a_photo" size={16} /> {label}
+      </label>
+    </>
+  );
+
+  return (
+    <div className={mode === "onboarding" ? "mx-auto max-w-[1040px] pt-space-lg" : "mx-auto max-w-[1440px] px-margin-mobile py-space-lg lg:px-margin"}>
+      {mode === "onboarding" ? (
+        <header className="rounded-2xl bg-gradient-to-br from-surface-container-low to-blush-wash/60 p-6 md:p-10">
+          <p className="label-caps text-secondary">Style setup · Wardrobe</p>
+          <h1 className="mt-3 font-serif text-headline-lg-mobile md:text-headline-lg">Build your wardrobe with ease</h1>
+          <p className="mt-3 max-w-2xl text-body-md font-light text-on-surface-variant">
+            Photograph a few favourite everyday pieces, one per photo, laid flat or on a hanger. Add at least {min} to
+            continue; {goal} gives SOLA much more to style with. You can add more any time.
+          </p>
+          <div className="mt-6 max-w-md">
+            <div className="flex items-center justify-between text-body-sm">
+              <span className="text-on-surface">
+                {Math.min(typed, goal)} of {goal} pieces
+              </span>
+              <span className="text-on-surface-variant">{typed >= min ? "Ready to continue" : `${min - typed} more to continue`}</span>
+            </div>
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-variant"
+              role="progressbar"
+              aria-label="Wardrobe pieces added"
+              aria-valuemin={0}
+              aria-valuemax={goal}
+              aria-valuenow={Math.min(typed, goal)}
+            >
+              <div className="h-full rounded-full bg-blush-deep transition-all duration-500" style={{ width: `${(Math.min(typed, goal) / goal) * 100}%` }} />
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="label-caps text-on-surface-variant">Your collection</p>
+            <h1 className="mt-3 font-serif text-headline-lg-mobile md:text-headline-lg">My Wardrobe</h1>
+            <p className="mt-2 text-body-md font-light text-on-surface-variant">
+              {items.length} {items.length === 1 ? "piece" : "pieces"} in your wardrobe.
+            </p>
+          </div>
+          {uploadButton("Add clothing")}
+        </header>
+      )}
+
+      {mode === "onboarding" && (
+        <div className="mt-space-md flex flex-col items-center rounded-2xl border border-dashed border-outline-variant bg-surface-container-lowest px-6 py-space-lg text-center">
+          <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container text-on-surface-variant">
+            <Icon name="checkroom" size={22} />
+          </span>
+          <p className="mt-4 font-serif text-title-editorial">Snap or choose your pieces</p>
+          <p className="mt-1 max-w-md text-body-sm text-on-surface-variant">
+            Soft natural light and the whole piece in frame work best. You can pick several photos at once.
+          </p>
+          <div className="mt-6">{uploadButton("Add pieces")}</div>
+        </div>
+      )}
+
+      <div className="mt-6 space-y-2 text-center text-body-sm">
+        {!initial.taggingAvailable && (
+          <p className="text-on-surface-variant">
+            <Icon name="info" size={14} className="mr-1 align-[-2px]" />
+            Automatic tagging isn&apos;t switched on yet, so choose each piece&apos;s type below. It only takes a tap.
+          </p>
+        )}
+        <p aria-live="polite" className="min-h-5 text-on-surface-variant">
+          {status ?? note}
+        </p>
+        {error && (
+          <p role="alert" className="text-error">
+            {error}
+          </p>
+        )}
+        {hint && items.length > 0 && <p className="text-blush-ink">{hint}</p>}
+      </div>
+
+      {mode === "closet" && items.length > 0 && (
+        <div role="group" aria-label="Filter by type" className="mt-space-md flex flex-wrap gap-2">
+          {(["all", ...CATEGORIES] as const)
+            .filter((c) => c === "all" || counts[c] > 0)
+            .map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={filter === c}
+                onClick={() => setFilter(c)}
+                className={`label-caps rounded-full px-4 py-2 transition-colors ${
+                  filter === c ? "bg-primary-container text-white" : "bg-surface-container text-on-surface hover:bg-blush-wash"
+                }`}
+              >
+                {c === "all" ? `All (${items.length})` : `${CATEGORY_NAMES[c]} (${counts[c]})`}
+              </button>
+            ))}
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <ul className="mt-space-md grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
+          {shown.map((item) => (
+            <li key={item.id} className="flex flex-col">
+              <button
+                type="button"
+                onClick={() => setEditing(item)}
+                aria-label={`Edit ${itemTitle(item)}`}
+                className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm"
+              >
+                {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.url} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <span className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-surface-bright/90 text-on-surface shadow-sm">
+                  <Icon name="edit" size={16} />
+                </span>
+              </button>
+              <p className="mt-3 font-serif text-[1.05rem] leading-snug">{itemTitle(item)}</p>
+              {item.category ? (
+                <p className="label-caps mt-1 text-on-surface-variant">
+                  {CATEGORY_NAMES[item.category]}
+                  {item.colors.length > 0 && ` · ${item.colors.map(colorLabel).join(", ")}`}
+                </p>
+              ) : (
+                <label className="mt-2 block">
+                  <span className="sr-only">Type of this piece</span>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => e.target.value && void quickType(item, e.target.value as Category)}
+                    className="w-full rounded-lg border border-blush bg-blush-wash px-3 py-2.5 text-body-sm text-on-surface"
+                  >
+                    <option value="" disabled>
+                      Choose type…
+                    </option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {CATEGORY_NAMES[c]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {mode === "onboarding" && (
+        <form action={continueAction} className="mt-space-lg flex flex-col items-end gap-2">
+          {continued?.error && (
+            <p role="alert" className="text-body-sm text-error">
+              {continued.error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={uploading || continuing || typed < min}
+            className="label-caps inline-flex h-12 items-center gap-2 rounded-full bg-primary-container px-7 text-white transition-colors hover:bg-[#363432] disabled:opacity-50"
+          >
+            {continuing ? "Saving…" : "Continue to review"}
+            {!continuing && <Icon name="arrow_forward" size={16} />}
+          </button>
+          {typed < min && <p className="text-body-sm text-on-surface-variant">Add {min - typed} more {min - typed === 1 ? "piece" : "pieces"} with a type to continue.</p>}
+        </form>
+      )}
+
+      {editing && (
+        <EditDialog
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setItems((p) => p.map((x) => (x.id === saved.id ? saved : x)));
+            setEditing(null);
+          }}
+          onDeleted={(id) => {
+            setItems((p) => p.filter((x) => x.id !== id));
+            setEditing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditDialog({
+  item,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  item: WardrobeItem;
+  onClose: () => void;
+  onSaved: (i: WardrobeItem) => void;
+  onDeleted: (id: string) => void;
+}) {
+  const [category, setCategory] = useState<Category | null>(item.category);
+  const [colors, setColors] = useState<Color[]>(item.colors);
+  const [name, setName] = useState(item.name);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
+
+  // Native modal dialog: focus trap, Esc to close, backdrop.
+  const open = (el: HTMLDialogElement | null) => {
+    ref.current = el;
+    if (el && !el.open) el.showModal();
+  };
+
+  function toggleColor(c: Color) {
+    setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
+  }
+
+  async function save() {
+    if (!category) return setError("Please choose a type.");
+    if (!colors.length) return setError("Please choose at least one color.");
+    setBusy(true);
+    const res = await updatePiece(item.id, { category, colors, name: name.trim() });
+    setBusy(false);
+    if ("error" in res) setError(res.error);
+    else onSaved(res.item);
+  }
+
+  async function remove() {
+    if (!confirmDelete) return setConfirmDelete(true);
+    setBusy(true);
+    const res = await deletePiece(item.id);
+    setBusy(false);
+    if ("error" in res) setError(res.error);
+    else onDeleted(item.id);
+  }
+
+  return (
+    <dialog
+      ref={open}
+      onClose={onClose}
+      aria-labelledby="edit-title"
+      className="m-auto w-[min(560px,calc(100vw-2rem))] rounded-2xl bg-surface-bright p-0 text-on-surface shadow-xl backdrop:bg-on-surface/40"
+    >
+      <div className="max-h-[85svh] overflow-y-auto p-6">
+        <div className="flex items-start gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={item.url} alt="" className="h-24 w-20 shrink-0 rounded-lg object-cover" />
+          <div className="min-w-0 flex-1">
+            <h2 id="edit-title" className="font-serif text-title-editorial">
+              Edit piece
+            </h2>
+            {item.aiTagged && <p className="mt-1 text-body-sm text-on-surface-variant">Suggested by SOLA. Change anything that&apos;s off.</p>}
+          </div>
+          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-2 hover:bg-surface-container">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+
+        <label className="mt-6 block">
+          <span className="label-caps text-on-surface-variant">Name</span>
+          <input
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Cream ribbed sweater"
+            className="mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md outline-none focus:border-blush-deep"
+          />
+        </label>
+
+        <fieldset className="mt-6">
+          <legend className="label-caps text-on-surface-variant">Type</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={category === c}
+                onClick={() => setCategory(c)}
+                className={`rounded-full border px-4 py-2 text-label-md ${
+                  category === c ? "border-primary-container bg-primary-container text-white" : "border-blush bg-surface-container-lowest hover:bg-blush-wash"
+                }`}
+              >
+                {CATEGORY_NAMES[c]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-6">
+          <legend className="label-caps text-on-surface-variant">Colors (up to 3)</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="checkbox"
+                aria-checked={colors.includes(c)}
+                onClick={() => toggleColor(c)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-body-sm ${
+                  colors.includes(c) ? "border-primary-container ring-1 ring-primary-container" : "border-outline-variant hover:bg-blush-wash"
+                }`}
+              >
+                <span aria-hidden="true" className="h-4 w-4 rounded-full border border-outline-variant" style={{ background: COLOR_SWATCHES[c] }} />
+                {colorLabel(c)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {error && (
+          <p role="alert" className="mt-4 text-body-sm text-error">
+            {error}
+          </p>
+        )}
+
+        {/* Sticky so Save stays in reach on a phone without scrolling past every color. */}
+        <div className="sticky -bottom-6 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-surface-variant bg-surface-bright px-6 py-4">
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={busy}
+            className="label-caps inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-error hover:bg-error-container/40 disabled:opacity-50"
+          >
+            <Icon name="delete" size={16} /> {confirmDelete ? "Tap again to delete" : "Delete piece"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={busy}
+            className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:opacity-60"
+          >
+            {busy ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}

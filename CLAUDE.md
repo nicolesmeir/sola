@@ -18,9 +18,9 @@ Female university students aged 18–25 with busy academic and social schedules.
 5. **AI personal stylist chat** — user describes plans/occasion in natural language (e.g. "I have classes today, I want something comfortable but stylish").
 6. **Personalized outfit recommendations** — built **exclusively** from the user's wardrobe, reflecting their style and the occasion; user can request multiple options (e.g. 3).
 7. **Visual outfit collages** — each recommended outfit rendered as a collage of the user's actual item photos.
+8. **Weather-aware outfits** — core feature (user decision 2026-12-21, moved from nice-to-have): the stylist checks the weather when relevant (outfit generation, PR F).
 
 ### Nice to have (do NOT build unless asked)
-- Weather integration (auto location + weather-appropriate outfits)
 - Interactive refinement ("swap the shoes", "make it more formal")
 
 ### Out of scope for v1 (do NOT build)
@@ -32,7 +32,7 @@ Female university students aged 18–25 with busy academic and social schedules.
 ## Product rules (hard constraints)
 - **Never recommend an item the user does not own.** Every outfit item must reference an existing wardrobe item ID. Validate AI output against the wardrobe before displaying it; drop or regenerate outfits that reference unknown items.
 - If the wardrobe can't form a sensible outfit for the request (e.g. no shoes uploaded), say so clearly and suggest what to upload — don't invent items.
-- Onboarding is **required and follows PRD §4.2** (questionnaire → inspiration → wardrobe → review → chat; user decision 2026-11-22), but keep each step short — a user with ~10 items should get useful recommendations. Don't add further required steps.
+- Onboarding is **required and follows PRD §4.2** (questionnaire → inspiration → wardrobe → review → chat; user decision 2026-11-22), but keep each step short — a user with ~10 items should get useful recommendations. Don't add further required steps. The style analysis can be skipped for now ("Continue without analysis for now"); the wardrobe step needs at least 5 typed pieces and encourages 10 and a variety of types (user decisions 2026-12-21).
 - AI categorization must always be user-editable.
 - Clothing and inspiration photos are personal data: store per-user, never expose across accounts, never use in other users' recommendations.
 
@@ -107,7 +107,8 @@ Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/d
 - Auth: Better Auth 1.7 in `backend/` (see **Auth and the frontend↔backend boundary**)
 - AI (vision / categorization): Claude (`claude-opus-5-5`) via `@anthropic-ai/sdk`, server-side only; structured outputs validated with zod. Style analysis (onboarding step 2): `backend/src/ai/style-analyzer.ts`, prompt in `backend/src/ai/prompts/`.
 - **AI spending safeguards (must keep):** 2 analyses per student per UTC day and a global daily limit (`AI_GLOBAL_DAILY_LIMIT`, default 40), reserved atomically in `ai_usage_daily` before each call and refunded only on technical failure; one analysis at a time per student (`ai_analysis_locks`); unchanged photos + answers reuse the saved summary (input hash) without a call. Tests, CI and E2E use the fake analyzer (`AI_FAKE=1`), never the paid API; deployed without `ANTHROPIC_API_KEY`, analysis is off. The Anthropic payment is postponed until real AI testing (user decision 2026-12-21)
-- AI (stylist chat / outfit generation): Claude, same setup and safeguards; prompts in `backend/src/ai/prompts/`
+- AI (clothing tagging): Claude **Haiku 5.5** (`claude-haiku-5-5`, `backend/src/ai/clothing-tagger.ts`), suggesting type, colors (fixed list) and a name; always editable; with AI off, students pick the type themselves. Limits: 40 tags/student/day, `AI_TAG_GLOBAL_DAILY_LIMIT` (default 400). Fake-AI runs (tests, local E2E) use separate `test:` usage counters, never the live students' budget.
+- AI (stylist chat / outfit generation): Claude **Opus 5.5**, same setup and safeguards; prompts in `backend/src/ai/prompts/`. One focused agent (no multi-agent setup) with tools for the student's wardrobe items, style profile, weather and occasion, and outfits validated against owned item ids (user decision 2026-12-21)
 - Background removal / collage rendering: none in v1 — collages are HTML/CSS layouts of the user's original photos
 - Hosting: Railway project `sola`. Environments: `production` ← `main` (not released yet: old frontend build, no domain, sleeping) and `dev` ← `dev` (live: public `frontend` at https://frontend-dev-34b96cab.up.railway.app, private `backend`). Services sleep when idle during the Trial. See `docs/DEPLOYMENT.md`
 

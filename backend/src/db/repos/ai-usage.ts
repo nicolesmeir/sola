@@ -1,7 +1,9 @@
 /**
- * Spending safeguards for Claude calls (approved plan, PR C):
- * - a per-student and a global daily limit, reserved atomically before each call;
+ * Spending safeguards for Claude calls (approved plan, PR C; tagging added in PR D):
+ * - a per-student and a global daily limit per feature, reserved atomically before each call;
  * - one analysis at a time per student.
+ * Counters for fake-AI runs (tests, local E2E) live under a separate `test:` prefix, so
+ * they never use up the live students' daily budget on the shared dev database.
  * Days are UTC. Every function takes the user id from the verified session.
  */
 import type pg from "pg";
@@ -10,7 +12,16 @@ import type { Db } from "../pool.js";
 export type TxDb = Pick<pg.Pool, "query" | "connect">;
 
 const TODAY = "(now() at time zone 'utc')::date";
-const userScope = (userId: string) => `user:${userId}`;
+
+/** Which counters a call uses: the feature, and live students or test (fake AI) runs. */
+export type Usage = { feature: "analysis" | "tagging"; test: boolean };
+export const LIVE_ANALYSIS: Usage = { feature: "analysis", test: false };
+
+/** Live style analysis keeps 0004's scopes ('global', 'user:<id>'). */
+export function usageScopes(userId: string, { feature, test }: Usage) {
+  const prefix = `${test ? "test:" : ""}${feature === "tagging" ? "tag:" : ""}`;
+  return { user: `${prefix}user:${userId}`, global: `${prefix}global` };
+}
 
 const RESERVE = `
   insert into ai_usage_daily (scope, day, count)
@@ -26,20 +37,22 @@ export type Reservation = { ok: true; day: string } | { ok: false; limit: "user"
  * Concurrent calls can't overshoot: each counter row is locked by the upsert, and the
  * whole reservation commits or rolls back as one transaction.
  */
-export async function reserveAnalysis(
+export async function reserveAiCall(
   db: TxDb,
   userId: string,
   limits: { user: number; global: number },
+  usage: Usage = LIVE_ANALYSIS,
 ): Promise<Reservation> {
+  const scopes = usageScopes(userId, usage);
   const client = await db.connect();
   try {
     await client.query("begin");
-    const u = await client.query<{ day: string }>(RESERVE, [userScope(userId), limits.user]);
+    const u = await client.query<{ day: string }>(RESERVE, [scopes.user, limits.user]);
     if (u.rowCount !== 1) {
       await client.query("rollback");
       return { ok: false, limit: "user" };
     }
-    const g = await client.query<{ day: string }>(RESERVE, ["global", limits.global]);
+    const g = await client.query<{ day: string }>(RESERVE, [scopes.global, limits.global]);
     if (g.rowCount !== 1) {
       await client.query("rollback");
       return { ok: false, limit: "global" };
@@ -55,17 +68,18 @@ export async function reserveAnalysis(
 }
 
 /** Gives a reserved slot back after a technical failure (never after a real answer). */
-export async function refundAnalysis(db: Db, userId: string, day: string): Promise<void> {
+export async function refundAiCall(db: Db, userId: string, day: string, usage: Usage = LIVE_ANALYSIS): Promise<void> {
+  const scopes = usageScopes(userId, usage);
   await db.query(
     "update ai_usage_daily set count = count - 1 where day = $2::date and scope = any($1::text[]) and count > 0",
-    [[userScope(userId), "global"], day],
+    [[scopes.user, scopes.global], day],
   );
 }
 
-export async function analysesUsedToday(db: Db, userId: string): Promise<number> {
+export async function aiCallsToday(db: Db, userId: string, usage: Usage = LIVE_ANALYSIS): Promise<number> {
   const { rows } = await db.query<{ count: number }>(
     `select count from ai_usage_daily where scope = $1 and day = ${TODAY}`,
-    [userScope(userId)],
+    [usageScopes(userId, usage).user],
   );
   return rows[0]?.count ?? 0;
 }

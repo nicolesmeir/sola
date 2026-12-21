@@ -3,27 +3,12 @@
 import { useActionState, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { analyzeStyle, completeInspiration, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
-import { fitWithin, takeFiles } from "@/lib/inspiration/resize";
+import { skipAnalysis } from "@/app/onboarding/wardrobe/actions";
+import { shrinkPhoto } from "@/lib/inspiration/shrink";
+import { takeFiles } from "@/lib/inspiration/resize";
 import type { InspirationView, StyleSummary } from "@/lib/types";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
-
-/** Re-encodes a photo in the browser (≤1600 px JPEG) so uploads stay quick on phone data. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const { width, height } = fitWithin(bitmap.width, bitmap.height);
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    return blob ?? file;
-  } catch {
-    return file; // the server checks and re-encodes it anyway
-  }
-}
 
 /** Onboarding step 2 — Stitch `fashion_inspiration_upload_simplified`, without the filler. */
 export function InspirationUpload({ initial }: { initial: InspirationView }) {
@@ -36,10 +21,12 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
   const [uploading, setUploading] = useState(false);
   const [analyzing, startAnalyze] = useTransition();
   const [continued, continueAction, continuing] = useActionState(completeInspiration, null);
+  const [skipped, skipAction, skipping] = useActionState(skipAnalysis, null);
+  const available = initial.analysisAvailable;
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const busy = uploading || analyzing || continuing;
+  const busy = uploading || analyzing || continuing || skipping;
   const full = photos.length >= max;
 
   async function addFiles(list: FileList | File[]) {
@@ -51,7 +38,7 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
     for (const [i, file] of take.entries()) {
       setStatus(`Uploading ${i + 1} of ${take.length}…`);
       const form = new FormData();
-      form.append("photo", await shrink(file), "look.jpg");
+      form.append("photo", await shrinkPhoto(file), "look.jpg");
       const res = await uploadInspiration(form);
       if ("error" in res) failed = res.error;
       else {
@@ -202,16 +189,18 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
           <button
             type="button"
             onClick={analyze}
-            disabled={busy || photos.length < min}
+            disabled={busy || photos.length < min || !available}
             className="label-caps inline-flex h-12 items-center gap-2 rounded-full bg-primary-container px-7 text-white transition-colors hover:bg-[#363432] disabled:opacity-50"
           >
             <Icon name="auto_awesome" size={16} />
             {analyzing ? "Analyzing…" : "Analyze my style"}
           </button>
           <p className="text-body-sm text-on-surface-variant">
-            {photos.length < min
-              ? `Add at least ${min} looks to analyze your style.`
-              : `${left} ${left === 1 ? "analysis" : "analyses"} left today`}
+            {!available
+              ? "Style analysis isn't switched on yet."
+              : photos.length < min
+                ? `Add at least ${min} looks to analyze your style.`
+                : `${left} ${left === 1 ? "analysis" : "analyses"} left today`}
           </p>
           <p className="max-w-xl text-body-sm text-on-surface-variant">
             To create your style summary, SOLA sends your inspiration photos and style answers to Anthropic, our AI
@@ -220,6 +209,26 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
               Anthropic&apos;s privacy policy
             </a>
           </p>
+          <form action={skipAction} className="mt-space-md flex flex-col items-center gap-2 border-t border-surface-variant pt-space-md">
+            <p className="max-w-xl text-body-sm text-on-surface-variant">
+              {available
+                ? "Prefer to do this later? Continue now and come back to analyze your style any time. Until then, SOLA styles you from your questionnaire answers."
+                : "You can continue now and come back to analyze your style once it's available. Until then, SOLA styles you from your questionnaire answers."}
+            </p>
+            {skipped?.error && (
+              <p role="alert" className="text-body-sm text-error">
+                {skipped.error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy || skipping}
+              className="label-caps inline-flex h-12 items-center gap-2 rounded-full border border-blush px-7 text-on-surface transition-colors hover:bg-blush-wash disabled:opacity-50"
+            >
+              {skipping ? "Saving…" : "Continue without analysis for now"}
+              {!skipping && <Icon name="arrow_forward" size={16} />}
+            </button>
+          </form>
         </div>
       )}
 

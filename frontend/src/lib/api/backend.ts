@@ -15,7 +15,7 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
 const CLIENT_IP_HEADER = "x-sola-client-ip";
 const IP = /^[0-9a-fA-F:.]{2,45}$/;
 
-type Init = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown };
+type Init = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown };
 
 export async function backendFetch(path: string, { method = "GET", body }: Init = {}): Promise<Response> {
   const [jar, incoming] = await Promise.all([cookies(), headers()]);

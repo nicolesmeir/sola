@@ -9,6 +9,8 @@ import { SESSION_COOKIE_NAMES } from "../frontend/src/lib/auth/cookies.ts";
 import { QUESTION_OPTIONS } from "../backend/src/domain/questionnaire.ts";
 import { ONBOARDING_ORDER as BACKEND_ORDER } from "../backend/src/domain/onboarding.ts";
 import { CLIENT_IP_HEADER } from "../backend/src/http.ts";
+import { CATEGORIES as FRONTEND_CATEGORIES } from "../frontend/src/lib/types.ts";
+import { COLORS as BACKEND_COLORS, CATEGORIES as BACKEND_CATEGORIES } from "../backend/src/domain/wardrobe.ts";
 
 test("questionnaire: the backend accepts exactly the options the frontend shows", () => {
   const frontend = Object.fromEntries(QUESTIONS.map((q) => [q.id, q.options.map((o) => o.id)]));
@@ -28,4 +30,12 @@ test("the frontend's session cookie names match the backend's cookie prefix", ()
   const src = readFileSync(new URL("../backend/src/auth.ts", import.meta.url), "utf8");
   const prefix = src.match(/cookiePrefix: "([^"]+)"/)?.[1];
   assert.deepEqual([...SESSION_COOKIE_NAMES], [`${prefix}.session_token`, `__Secure-${prefix}.session_token`]);
+});
+
+test("wardrobe: types and colors are the same on both sides", () => {
+  assert.deepEqual([...FRONTEND_CATEGORIES], [...BACKEND_CATEGORIES]);
+  const src = readFileSync(new URL("../frontend/src/lib/wardrobe/options.ts", import.meta.url), "utf8");
+  const block = src.slice(src.indexOf("COLOR_SWATCHES = {"), src.indexOf("} as const;"));
+  const frontendColors = [...block.matchAll(/^\s+([a-z]+):/gm)].map((m) => m[1]);
+  assert.deepEqual(frontendColors, [...BACKEND_COLORS]);
 });

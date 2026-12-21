@@ -7,10 +7,10 @@ import { createApp } from "../app.js";
 import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
 import {
   acquireAnalysisLock,
-  analysesUsedToday,
-  refundAnalysis,
+  aiCallsToday,
+  refundAiCall,
   releaseAnalysisLock,
-  reserveAnalysis,
+  reserveAiCall,
 } from "../db/repos/ai-usage.js";
 import { addInspirationPhoto, getStyleState, removeInspirationPhoto, saveStyleSummary } from "../db/repos/inspiration.js";
 import { ensureProfile } from "../db/repos/profiles.js";
@@ -53,7 +53,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
     auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
-    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40 });
+    app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false });
     photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
   });
   afterAll(async () => db?.cleanup());
@@ -200,7 +200,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
   });
 
   it("analysis is switched off (503) without an API key, and costs nothing", async () => {
-    const off = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40 });
+    const off = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false });
     const cookie = await student();
     for (let i = 0; i < 3; i++) await upload(cookie);
     const res = await off.request("/api/onboarding/inspiration/analyze", {
@@ -211,15 +211,15 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(res.status).toBe(503);
     expect(((await res.json()) as Json).error).toBe(COPY.off);
     const me = (await (await call(cookie, "/api/auth/get-session")).json()) as Json;
-    expect(await analysesUsedToday(db.app!, me.user.id)).toBe(0);
+    expect(await aiCallsToday(db.app!, me.user.id)).toBe(0);
   });
 
   describe("safeguards under concurrency", () => {
     it("the per-student limit holds when 5 requests race", async () => {
       const u = await insertUser(db.app!, "Race");
-      const results = await Promise.all(Array.from({ length: 5 }, () => reserveAnalysis(db.app!, u, { user: 2, global: 1000 })));
+      const results = await Promise.all(Array.from({ length: 5 }, () => reserveAiCall(db.app!, u, { user: 2, global: 1000 })));
       expect(results.filter((r) => r.ok)).toHaveLength(2);
-      expect(await analysesUsedToday(db.app!, u)).toBe(2);
+      expect(await aiCallsToday(db.app!, u)).toBe(2);
     });
 
     it("the global limit holds across students, and a refused user slot leaves global untouched", async () => {
@@ -228,27 +228,27 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
         "select coalesce(max(count), 0) as count from ai_usage_daily where scope = 'global' and day = (now() at time zone 'utc')::date",
       );
       const limit = rows[0].count + 3;
-      const results = await Promise.all(users.map((u) => reserveAnalysis(db.app!, u, { user: 2, global: limit })));
+      const results = await Promise.all(users.map((u) => reserveAiCall(db.app!, u, { user: 2, global: limit })));
       expect(results.filter((r) => r.ok)).toHaveLength(3);
       expect(results.filter((r) => !r.ok && r.limit === "global")).toHaveLength(3);
       // Students blocked by the global limit kept their own allowance (rolled back).
       const blocked = users.filter((_, i) => !results[i].ok);
-      for (const u of blocked) expect(await analysesUsedToday(db.app!, u)).toBe(0);
+      for (const u of blocked) expect(await aiCallsToday(db.app!, u)).toBe(0);
     });
 
     it("a limit of 0 allows nothing, even the first call of the day", async () => {
       const u = await insertUser(db.app!, "Zero");
-      expect(await reserveAnalysis(db.app!, u, { user: 2, global: 0 })).toEqual({ ok: false, limit: "global" });
-      expect(await reserveAnalysis(db.app!, u, { user: 0, global: 1000 })).toEqual({ ok: false, limit: "user" });
-      expect(await analysesUsedToday(db.app!, u)).toBe(0);
+      expect(await reserveAiCall(db.app!, u, { user: 2, global: 0 })).toEqual({ ok: false, limit: "global" });
+      expect(await reserveAiCall(db.app!, u, { user: 0, global: 1000 })).toEqual({ ok: false, limit: "user" });
+      expect(await aiCallsToday(db.app!, u)).toBe(0);
     });
 
     it("refunds give the slot back once", async () => {
       const u = await insertUser(db.app!, "Refund");
-      const r = await reserveAnalysis(db.app!, u, { user: 2, global: 1000 });
+      const r = await reserveAiCall(db.app!, u, { user: 2, global: 1000 });
       expect(r.ok).toBe(true);
-      if (r.ok) await refundAnalysis(db.app!, u, r.day);
-      expect(await analysesUsedToday(db.app!, u)).toBe(0);
+      if (r.ok) await refundAiCall(db.app!, u, r.day);
+      expect(await aiCallsToday(db.app!, u)).toBe(0);
     });
 
     it("only one analysis at a time per student; a stale lock can be taken over", async () => {

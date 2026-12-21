@@ -70,7 +70,7 @@ test("upload looks → analyze (fake AI) → style summary → continue to the w
 
   await page.getByRole("button", { name: "Continue to wardrobe setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Your style is saved" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
 });
 
 test("removing a look clears the summary; at most 8 looks", async ({ page }) => {

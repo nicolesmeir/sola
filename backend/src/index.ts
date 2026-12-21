@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
+import { createClaudeClothingTagger, createFakeClothingTagger } from "./ai/clothing-tagger.js";
 import { createClaudeStyleAnalyzer, createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { chooseServices, loadConfig } from "./config.js";
 import { getPool } from "./db/pool.js";
@@ -49,6 +50,12 @@ const analyzer =
     : services.ai === "fake"
       ? createFakeStyleAnalyzer()
       : null;
+const tagger =
+  services.ai === "claude"
+    ? createClaudeClothingTagger(config.ANTHROPIC_API_KEY!)
+    : services.ai === "fake"
+      ? createFakeClothingTagger()
+      : null;
 
 const app = createApp({
   auth,
@@ -57,6 +64,10 @@ const app = createApp({
   storage,
   analyzer,
   aiGlobalDailyLimit: config.AI_GLOBAL_DAILY_LIMIT,
+  tagger,
+  tagGlobalDailyLimit: config.AI_TAG_GLOBAL_DAILY_LIMIT,
+  // Fake-AI runs (local, tests) count apart from live students' daily budgets.
+  aiTestCounters: services.ai === "fake",
 });
 
 // "::" accepts IPv4 and IPv6, so Railway's private network (backend.railway.internal) can reach it.

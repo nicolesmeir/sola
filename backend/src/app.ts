@@ -3,12 +3,14 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import type { Auth } from "./auth.js";
+import type { ClothingTagger } from "./ai/clothing-tagger.js";
 import type { StyleAnalyzer } from "./ai/style-analyzer.js";
 import type { TxDb } from "./db/repos/ai-usage.js";
 import { advanceOnboarding, ensureProfile, getProfile, getQuestionnaire, saveQuestionnaire } from "./db/repos/profiles.js";
 import { answersSchema } from "./domain/questionnaire.js";
 import { safeErrorSummary } from "./log.js";
 import { inspirationRoutes } from "./routes/inspiration.js";
+import { wardrobeRoutes } from "./routes/wardrobe.js";
 import type { PhotoStorage } from "./storage/photos.js";
 
 /**
@@ -26,14 +28,29 @@ export type AppDeps = {
   /** null when no Anthropic API key is configured (analysis switched off). */
   analyzer: StyleAnalyzer | null;
   aiGlobalDailyLimit: number;
+  /** null when no Anthropic API key is configured (students tag pieces themselves). */
+  tagger: ClothingTagger | null;
+  tagGlobalDailyLimit: number;
+  /** True with the fake AI: its calls are counted apart from live students'. */
+  aiTestCounters: boolean;
 };
 type Env = { Variables: { user: { id: string; name: string; email: string } } };
 
 /** Photo uploads (one re-encoded photo per request) may be larger than other requests. */
-export const UPLOAD_PATH = "/api/inspiration";
+export const UPLOAD_PATHS = ["/api/inspiration", "/api/wardrobe"];
 const KB = 1024;
 
-export function createApp({ auth, db, trustedOrigin, storage, analyzer, aiGlobalDailyLimit }: AppDeps) {
+export function createApp({
+  auth,
+  db,
+  trustedOrigin,
+  storage,
+  analyzer,
+  aiGlobalDailyLimit,
+  tagger,
+  tagGlobalDailyLimit,
+  aiTestCounters,
+}: AppDeps) {
   const app = new Hono<Env>();
 
   app.use(secureHeaders());
@@ -43,7 +60,7 @@ export function createApp({ auth, db, trustedOrigin, storage, analyzer, aiGlobal
     onError: (c) => c.json({ error: "Please use photos under 8 MB." }, 413),
   });
   app.use("/api/*", (c, next) =>
-    (c.req.method === "POST" && c.req.path === UPLOAD_PATH ? uploadLimit : tooLarge)(c, next),
+    (c.req.method === "POST" && UPLOAD_PATHS.includes(c.req.path) ? uploadLimit : tooLarge)(c, next),
   );
 
   /** Liveness check for Railway and the E2E suite. Never returns internals. */
@@ -71,7 +88,7 @@ export function createApp({ auth, db, trustedOrigin, storage, analyzer, aiGlobal
     await next();
   });
 
-  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*"]) {
+  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*"]) {
     app.use(path, requireTrustedOrigin, requireUser);
   }
 
@@ -124,7 +141,8 @@ export function createApp({ auth, db, trustedOrigin, storage, analyzer, aiGlobal
     return c.json({ step });
   });
 
-  app.route("/", inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit }));
+  app.route("/", inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, aiTestCounters }));
+  app.route("/", wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTestCounters }));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
