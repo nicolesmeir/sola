@@ -24,8 +24,8 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   // Locally, the single-process TLS proxy and the remote Neon database are the bottleneck:
-  // with the upload-heavy wardrobe specs, more workers made stylesheet requests stall.
-  workers: process.env.CI ? undefined : 3,
+  // with the upload-heavy wardrobe/outfit specs, more workers made requests stall.
+  workers: process.env.CI ? undefined : 2,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
@@ -61,17 +61,21 @@ export default defineConfig({
           // production) or from the CI job. Auth trusts the HTTPS origin, so it issues
           // `__Secure-` cookies exactly as in deployment.
           command: "npm run start -w backend",
-          // Fake AI and in-memory photos: E2E never calls the paid API or the bucket, even
+          // Fake AI, in-memory photos and fake weather: E2E never calls the paid API, the bucket or
+          // Open-Meteo, even
           // if backend/.env holds real keys (the backend refuses these flags when deployed).
           // Fake analyses still reserve daily slots in the shared database (locally the Neon
-          // `dev` branch), so E2E gets the maximum global limit instead of the default 40.
+          // `dev` branch, under separate test: counters), so E2E gets the maximum global limits.
           // The limits themselves are tested in backend/src/routes/inspiration.db.test.ts.
           env: {
             PORT: String(BACKEND_PORT),
             BETTER_AUTH_URL: baseURL,
             AI_FAKE: "1",
             STORAGE_FAKE: "1",
+            WEATHER_FAKE: "1",
             AI_GLOBAL_DAILY_LIMIT: "500",
+            AI_TAG_GLOBAL_DAILY_LIMIT: "5000",
+            AI_OUTFIT_GLOBAL_DAILY_LIMIT: "1000",
           },
           url: `http://localhost:${BACKEND_PORT}/health`,
           reuseExistingServer: !process.env.CI,

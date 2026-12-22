@@ -2,12 +2,14 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
 import { createClaudeClothingTagger, createFakeClothingTagger } from "./ai/clothing-tagger.js";
+import { createClaudeStylist, createFakeStylist } from "./ai/stylist/agent.js";
 import { createClaudeStyleAnalyzer, createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { chooseServices, loadConfig } from "./config.js";
 import { getPool } from "./db/pool.js";
 import { assertDifferentUsers, assertRestrictedRole, scrubMigrationCredentials } from "./db/runtime-guard.js";
 import { safeErrorSummary } from "./log.js";
 import { createBucketStorage, createMemoryStorage } from "./storage/photos.js";
+import { createFakeWeatherClient, createOpenMeteoClient } from "./weather/weather.js";
 
 // Last resort: never let Node print a raw error object (it can carry DB connection details).
 for (const event of ["uncaughtException", "unhandledRejection"] as const) {
@@ -50,6 +52,13 @@ const analyzer =
     : services.ai === "fake"
       ? createFakeStyleAnalyzer()
       : null;
+const stylist =
+  services.ai === "claude"
+    ? createClaudeStylist(config.ANTHROPIC_API_KEY!)
+    : services.ai === "fake"
+      ? createFakeStylist()
+      : null;
+const weather = services.weather === "fake" ? createFakeWeatherClient() : createOpenMeteoClient();
 const tagger =
   services.ai === "claude"
     ? createClaudeClothingTagger(config.ANTHROPIC_API_KEY!)
@@ -68,6 +77,9 @@ const app = createApp({
   tagGlobalDailyLimit: config.AI_TAG_GLOBAL_DAILY_LIMIT,
   // Fake-AI runs (local, tests) count apart from live students' daily budgets.
   aiTestCounters: services.ai === "fake",
+  stylist,
+  weather,
+  outfitGlobalDailyLimit: config.AI_OUTFIT_GLOBAL_DAILY_LIMIT,
 });
 
 // "::" accepts IPv4 and IPv6, so Railway's private network (backend.railway.internal) can reach it.

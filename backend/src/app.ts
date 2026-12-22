@@ -4,14 +4,17 @@ import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
 import type { Auth } from "./auth.js";
 import type { ClothingTagger } from "./ai/clothing-tagger.js";
+import type { Stylist } from "./ai/stylist/agent.js";
 import type { StyleAnalyzer } from "./ai/style-analyzer.js";
 import type { TxDb } from "./db/repos/ai-usage.js";
 import { advanceOnboarding, ensureProfile, getProfile, getQuestionnaire, saveQuestionnaire } from "./db/repos/profiles.js";
 import { answersSchema } from "./domain/questionnaire.js";
 import { safeErrorSummary } from "./log.js";
 import { inspirationRoutes } from "./routes/inspiration.js";
+import { stylistRoutes } from "./routes/stylist.js";
 import { wardrobeRoutes } from "./routes/wardrobe.js";
 import type { PhotoStorage } from "./storage/photos.js";
+import type { WeatherClient } from "./weather/weather.js";
 
 /**
  * SOLA API. Private: only the frontend's server code calls it (over Railway's private
@@ -33,6 +36,10 @@ export type AppDeps = {
   tagGlobalDailyLimit: number;
   /** True with the fake AI: its calls are counted apart from live students'. */
   aiTestCounters: boolean;
+  /** null when no Anthropic API key is configured (the stylist says it's off). */
+  stylist: Stylist | null;
+  weather: WeatherClient;
+  outfitGlobalDailyLimit: number;
 };
 type Env = { Variables: { user: { id: string; name: string; email: string } } };
 
@@ -50,6 +57,9 @@ export function createApp({
   tagger,
   tagGlobalDailyLimit,
   aiTestCounters,
+  stylist,
+  weather,
+  outfitGlobalDailyLimit,
 }: AppDeps) {
   const app = new Hono<Env>();
 
@@ -88,7 +98,7 @@ export function createApp({
     await next();
   });
 
-  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*"]) {
+  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*", "/api/stylist", "/api/stylist/*", "/api/outfits/*", "/api/weather/*", "/api/profile/*"]) {
     app.use(path, requireTrustedOrigin, requireUser);
   }
 
@@ -143,6 +153,7 @@ export function createApp({
 
   app.route("/", inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, aiTestCounters }));
   app.route("/", wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTestCounters }));
+  app.route("/", stylistRoutes({ db, storage, stylist, weather, outfitGlobalDailyLimit, aiTestCounters }));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 

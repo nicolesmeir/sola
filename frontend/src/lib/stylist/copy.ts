@@ -15,11 +15,9 @@ export function greetingFor(hour: number) {
 }
 
 /**
- * SOLA's reply in the preview. Outfit generation isn't built yet, and it will require a
- * finished onboarding, so SOLA never invents an outfit here.
+ * SOLA's reply in the preview (onboarding not finished). Outfit generation requires a
+ * finished onboarding (checked by the backend), so SOLA never invents an outfit here.
  */
-export function stylistReply(onboardingDone: boolean) {
-  return onboardingDone
-    ? "Outfit suggestions are coming next: SOLA will style you from your own wardrobe once outfit generation is ready."
-    : "Let's finish your style setup first: then I can style you from your own wardrobe.";
+export function stylistReply() {
+  return "Let's finish your style setup first: then I can style you from your own wardrobe.";
 }

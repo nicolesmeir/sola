@@ -1,3 +1,4 @@
+import { createFakeWeatherClient } from "./weather/weather.js";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
@@ -36,7 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("auth + profile API (real Postgres, restrict
       trustedOrigin: ORIGIN,
       storage: createMemoryStorage(),
       analyzer: createFakeStyleAnalyzer(),
-      aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false,
+      aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60,
     });
   });
   afterAll(async () => db?.cleanup());

@@ -36,3 +36,19 @@ export async function markOnboardingDone(email: string) {
     await client.end();
   }
 }
+
+/** The display name exactly as stored for a test account (to check display-only formatting). */
+export async function storedDisplayName(email: string): Promise<string | null> {
+  if (!email.endsWith("@example.test")) throw new Error("Only throwaway test accounts may be read");
+  const client = new pg.Client({ connectionString: databaseUrl()! });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ display_name: string | null }>(
+      `select display_name from profiles where id = (select id from "user" where email = $1)`,
+      [email],
+    );
+    return rows[0]?.display_name ?? null;
+  } finally {
+    await client.end();
+  }
+}

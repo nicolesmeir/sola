@@ -14,11 +14,7 @@ describe("greetingFor", () => {
 
 describe("stylistReply", () => {
   it("asks unfinished students to finish setup, and never promises an outfit", () => {
-    expect(stylistReply(false)).toMatch(/finish your style setup/i);
-  });
-
-  it("tells finished students outfits are coming next", () => {
-    expect(stylistReply(true)).toMatch(/coming next/i);
+    expect(stylistReply()).toMatch(/finish your style setup/i);
   });
 });
 

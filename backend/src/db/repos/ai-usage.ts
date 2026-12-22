@@ -14,12 +14,12 @@ export type TxDb = Pick<pg.Pool, "query" | "connect">;
 const TODAY = "(now() at time zone 'utc')::date";
 
 /** Which counters a call uses: the feature, and live students or test (fake AI) runs. */
-export type Usage = { feature: "analysis" | "tagging"; test: boolean };
+export type Usage = { feature: "analysis" | "tagging" | "outfits"; test: boolean };
 export const LIVE_ANALYSIS: Usage = { feature: "analysis", test: false };
 
 /** Live style analysis keeps 0004's scopes ('global', 'user:<id>'). */
 export function usageScopes(userId: string, { feature, test }: Usage) {
-  const prefix = `${test ? "test:" : ""}${feature === "tagging" ? "tag:" : ""}`;
+  const prefix = `${test ? "test:" : ""}${feature === "tagging" ? "tag:" : feature === "outfits" ? "outfit:" : ""}`;
   return { user: `${prefix}user:${userId}`, global: `${prefix}global` };
 }
 

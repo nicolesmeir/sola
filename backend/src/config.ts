@@ -15,6 +15,8 @@ const schema = z.object({
   AI_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(500).default(40),
   /** Spending safeguard: Haiku clothing tags per UTC day for all students together. */
   AI_TAG_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(5000).default(400),
+  /** Spending safeguard: outfit requests (Opus agent) per UTC day for all students together. */
+  AI_OUTFIT_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(60),
 
   /** Private Railway Bucket for photos (Railway reference variables). */
   BUCKET_ENDPOINT: z.url().optional(),
@@ -26,6 +28,8 @@ const schema = z.object({
   /** Local development and tests only: fake AI (never calls the paid API) and in-memory photos. */
   AI_FAKE: flag,
   STORAGE_FAKE: flag,
+  /** Local development and tests only: fake weather (no calls to Open-Meteo). */
+  WEATHER_FAKE: flag,
 });
 
 export type Config = z.infer<typeof schema>;
@@ -51,13 +55,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const c = parsed.data;
   if (isDeployed(env)) {
     // A deployed backend never fakes AI or storage, and always stores photos in the bucket.
-    if (c.AI_FAKE || c.STORAGE_FAKE) throw new Error("Invalid backend configuration: AI_FAKE/STORAGE_FAKE are for local development and tests only");
+    if (c.AI_FAKE || c.STORAGE_FAKE || c.WEATHER_FAKE) {
+      throw new Error("Invalid backend configuration: AI_FAKE/STORAGE_FAKE/WEATHER_FAKE are for local development and tests only");
+    }
     if (!hasBucket(c)) throw new Error(`Invalid backend configuration: deployed backends need ${BUCKET_VARS.join(", ")}`);
   }
   return c;
 }
 
-export type Services = { storage: "bucket" | "memory"; ai: "claude" | "fake" | "off" };
+export type Services = { storage: "bucket" | "memory"; ai: "claude" | "fake" | "off"; weather: "open-meteo" | "fake" };
 
 /**
  * Which photo store and AI to use. Deployed: the bucket, and Claude only if a key is set
@@ -68,5 +74,6 @@ export function chooseServices(c: Config, env: NodeJS.ProcessEnv = process.env):
   const deployed = isDeployed(env);
   const storage = !c.STORAGE_FAKE && (deployed || hasBucket(c)) ? "bucket" : "memory";
   const ai = c.AI_FAKE ? "fake" : c.ANTHROPIC_API_KEY ? "claude" : deployed ? "off" : "fake";
-  return { storage, ai };
+  const weather = c.WEATHER_FAKE ? "fake" : "open-meteo";
+  return { storage, ai, weather };
 }

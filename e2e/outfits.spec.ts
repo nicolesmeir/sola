@@ -1,0 +1,97 @@
+import { randomBytes } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
+
+/**
+ * The demo path (CLAUDE.md): onboarding → wardrobe → AI stylist → outfit collages of the
+ * student's own pieces → pick one. Locally and in CI the backend runs with the fake AI,
+ * fake weather (a rainy, cold "tomorrow") and in-memory photos: no paid call, no network.
+ */
+test.skip(Boolean(process.env.E2E_BASE_URL), "uses the local fake AI, weather and photo store");
+
+const PASSWORD = "e2e-correct-horse-1";
+const newIp = () => `10.${[0, 0, 0].map(() => randomBytes(1)[0]).join(".")}`.replace(/\.(\d+)$/, (_, d) => `.${Math.max(1, Number(d))}`);
+
+test.beforeEach(async ({ page, baseURL }) => {
+  test.slow(); // the whole onboarding plus uploads against a remote database
+  const ip = newIp();
+  await page.route(`${baseURL}/**`, (route) => route.continue({ headers: { ...route.request().headers(), "x-real-ip": ip } }));
+});
+
+// Fake tagger types by color: cream top, charcoal bottom, black shoes, champagne dress, camel coat.
+const SHADES = ["#f3ede2", "#36393b", "#1f1e1d", "#e9dcc3", "#c8a27a"];
+
+/** A student who has finished onboarding with five pieces, on the stylist page. */
+async function onboarded(page: Page) {
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("Maya");
+  await page.getByLabel("Email").fill(`e2e.outfits.${Date.now()}.${randomBytes(3).toString("hex")}@example.test`);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/style$/);
+  for (let i = 0; i < 4; i++) {
+    await page.locator("main").locator("[role=radio], [role=checkbox]").first().click();
+    await page.getByRole("button", { name: /^(Continue|Save & continue)$/ }).click();
+  }
+  await page.getByRole("button", { name: "Continue without analysis for now" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
+  const files = await Promise.all(
+    SHADES.map(async (background, i) => ({
+      name: `piece-${i}.jpg`,
+      mimeType: "image/jpeg",
+      buffer: await sharp({ create: { width: 900, height: 1200, channels: 3, background } }).jpeg().toBuffer(),
+    })),
+  );
+  await page.locator("#wardrobe-files").setInputFiles(files);
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(5, { timeout: 60_000 }); // sequential uploads
+  await page.getByRole("button", { name: "Continue to review" }).click();
+  await page.getByRole("button", { name: "Start styling" }).click();
+  await expect(page).toHaveURL(/\/stylist$/);
+  await expect(page.getByText("8 outfit requests left today")).toBeVisible();
+  // Told before anything goes to the AI provider (and that photos aren't sent).
+  await expect(page.getByText(/SOLA sends your message, your wardrobe's names, types and colors \(not your photos\)/)).toBeVisible();
+}
+
+const box = (page: Page) => page.getByLabel("Describe your day, mood, or occasion");
+
+test("set a city, ask in your own words, get weather-aware collages, select one", async ({ page }) => {
+  await onboarded(page);
+  await page.getByRole("button", { name: "Add city" }).click();
+  await page.getByLabel("Your city").fill("Tel");
+  await page.getByRole("button", { name: "Tel Aviv, Israel" }).click();
+  await expect(page.getByText("Weather for Tel Aviv, Israel")).toBeVisible();
+
+  await box(page).fill("I have two seminars tomorrow and it might rain. Give me two options?");
+  await page.keyboard.press("Enter");
+  const looks = page.getByRole("article");
+  await expect(looks).toHaveCount(2);
+  await expect(page.getByText("Tomorrow in Tel Aviv, Israel · 6–11°C · rain · 80% chance of rain")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Weather data by Open-Meteo.com" })).toBeVisible();
+  // Cold and rainy: the coat is added; every photo is one of her own pieces.
+  await expect(looks.first().getByRole("img", { name: "Camel trench coat" })).toBeVisible();
+  await expect(looks.first().getByText("Charcoal wide-leg trousers", { exact: true })).toBeVisible();
+  await expect(looks.nth(1).getByRole("img", { name: "Champagne slip dress" })).toBeVisible();
+  await expect(page.getByText("7 outfit requests left today")).toBeVisible();
+
+  await looks.first().getByRole("button", { name: "Select outfit" }).click();
+  await expect(looks.first().getByRole("button", { name: "Selected" })).toHaveAttribute("aria-pressed", "true");
+  await expect(looks.nth(1).getByRole("button", { name: "Select outfit" })).toBeVisible();
+});
+
+test("a starter chip works too, without a city (no weather)", async ({ page }) => {
+  await onboarded(page);
+  await page.getByRole("button", { name: "University" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(page.getByText(/Weather data by Open-Meteo/)).toHaveCount(0);
+});
+
+test("the stylist with outfits has no WCAG 2.0 A/AA violations", async ({ page }) => {
+  await onboarded(page);
+  await box(page).fill("Something comfortable for the library");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+});

@@ -58,3 +58,25 @@ export async function saveQuestionnaire(db: Db, userId: string, answers: Record<
   );
   return rowCount === 1;
 }
+
+export type WeatherLocation = { city: string; lat: number; lon: number };
+
+export async function getLocation(db: Db, userId: string): Promise<WeatherLocation | null> {
+  const { rows } = await db.query<{ weather_city: string | null; weather_lat: number | null; weather_lon: number | null }>(
+    "select weather_city, weather_lat, weather_lon from profiles where id = $1",
+    [userId],
+  );
+  const r = rows[0];
+  return r?.weather_city && r.weather_lat !== null && r.weather_lon !== null
+    ? { city: r.weather_city, lat: r.weather_lat, lon: r.weather_lon }
+    : null;
+}
+
+/** Saves (or with null, clears) the city the student chose for weather. */
+export async function setLocation(db: Db, userId: string, loc: WeatherLocation | null): Promise<boolean> {
+  const { rowCount } = await db.query(
+    "update profiles set weather_city = $2, weather_lat = $3, weather_lon = $4 where id = $1",
+    [userId, loc?.city ?? null, loc?.lat ?? null, loc?.lon ?? null],
+  );
+  return rowCount === 1;
+}

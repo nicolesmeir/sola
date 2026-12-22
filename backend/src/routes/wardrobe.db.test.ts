@@ -1,3 +1,4 @@
+import { createFakeWeatherClient } from "../weather/weather.js";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,6 +44,9 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       tagger,
       tagGlobalDailyLimit: opts.tagGlobalDailyLimit ?? 400,
       aiTestCounters: opts.aiTestCounters ?? false,
+      stylist: null,
+      weather: createFakeWeatherClient(),
+      outfitGlobalDailyLimit: 60,
     });
   const app = () => appWith(createFakeClothingTagger());
 
