@@ -55,6 +55,8 @@ const cards = (page: Page) => page.getByRole("button", { name: /^Edit / });
 
 test("wardrobe step: 5 pieces tagged by AI → review → start styling", async ({ page }) => {
   await toWardrobeStep(page);
+  // Told before any photo goes to the AI provider.
+  await expect(page.getByText(/SOLA sends the photo to Anthropic, our AI provider/)).toBeVisible();
   const next = page.getByRole("button", { name: "Continue to review" });
   await expect(next).toBeDisabled();
   await expect(page.getByText("Add 5 more pieces with a type to continue.")).toBeVisible();

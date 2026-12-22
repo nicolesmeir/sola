@@ -49,6 +49,8 @@ async function onboarded(page: Page) {
   await page.getByRole("button", { name: "Start styling" }).click();
   await expect(page).toHaveURL(/\/stylist$/);
   await expect(page.getByText("8 outfit requests left today")).toBeVisible();
+  // Told before anything goes to the AI provider (and that photos aren't sent).
+  await expect(page.getByText(/SOLA sends your message, your wardrobe's names, types and colors \(not your photos\)/)).toBeVisible();
 }
 
 const box = (page: Page) => page.getByLabel("Describe your day, mood, or occasion");

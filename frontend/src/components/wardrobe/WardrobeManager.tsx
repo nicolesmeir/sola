@@ -20,6 +20,8 @@ import {
   type WardrobeView,
 } from "@/lib/wardrobe/options";
 
+const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
+
 const TAGGING_NOTE: Record<Exclude<Tagging, "tagged" | "off">, string> = {
   limit: "SOLA has reached today's automatic tagging limit, so please choose the type yourself.",
   unrecognized: "SOLA couldn't recognize a piece, so please choose its type.",
@@ -161,6 +163,16 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       )}
 
       <div className="mt-6 space-y-2 text-center text-body-sm">
+        {initial.taggingAvailable && (
+          <p className="mx-auto max-w-xl text-on-surface-variant">
+            <Icon name="lock" size={14} className="mr-1 align-[-2px]" />
+            To suggest each piece&apos;s type, colors and name, SOLA sends the photo to Anthropic, our AI provider (Claude).
+            Your photos stay private to your account.{" "}
+            <a href={ANTHROPIC_PRIVACY} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-blush-ink">
+              Anthropic&apos;s privacy policy
+            </a>
+          </p>
+        )}
         {!initial.taggingAvailable && (
           <p className="text-on-surface-variant">
             <Icon name="info" size={14} className="mr-1 align-[-2px]" />

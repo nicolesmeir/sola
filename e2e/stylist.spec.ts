@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { canUseTestDb, markOnboardingDone } from "./helpers/db";
+import { canUseTestDb, markOnboardingDone, storedDisplayName } from "./helpers/db";
 
 /** AI Stylist home: preview for every signed-in student, honest replies, no invented outfits. */
 const PASSWORD = "e2e-correct-horse-1";
@@ -62,6 +62,20 @@ test("after onboarding with an empty wardrobe, SOLA says what to add (no invente
   await expect(page.getByText(/To complete your outfits I need a top, a bottom and shoes/)).toBeVisible();
   await expect(page.locator("[aria-live=polite]").getByRole("link", { name: "Go to My Wardrobe" })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+test("names are shown capitalized everywhere, and stored as typed", async ({ page, isMobile }) => {
+  const email = await signUp(page, "nicole");
+  await page.goto("/stylist");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/, Nicole\. What are we dressing for today\?$/);
+  await box(page).fill("Something for class");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator("[aria-live=polite]").getByText("Nicole", { exact: true })).toBeVisible();
+  if (!isMobile) {
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByText("Nicole", { exact: true }).last()).toBeVisible();
+  }
+  if (canUseTestDb()) expect(await storedDisplayName(email)).toBe("nicole");
 });
 
 test("the stylist page has no WCAG 2.0 A/AA violations", async ({ page }) => {

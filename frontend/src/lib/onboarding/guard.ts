@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { backendFetch } from "@/lib/api/backend";
+import { formatDisplayName } from "@/lib/text/names";
 import type { OnboardingStep } from "@/lib/types";
 import { appRedirect, onboardingRedirect, STEP_PATH } from "./steps";
 
@@ -26,7 +27,8 @@ export const requireProfile = cache(async function requireProfile() {
   const me = (await res.json()) as Me;
   return {
     user: me.user,
-    displayName: me.profile.displayName,
+    // Shown capitalized everywhere ("nicole" → "Nicole"); the stored name is unchanged.
+    displayName: formatDisplayName(me.profile.displayName),
     step: me.profile.onboardingStep,
   };
 });
