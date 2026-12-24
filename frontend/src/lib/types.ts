@@ -58,6 +58,8 @@ export type InspirationView = {
   photos: InspirationPhoto[];
   /** Only set when it describes the current photos and answers. */
   summary: StyleSummary | null;
+  /** My Style: the latest saved analysis, also when photos or answers changed since. */
+  latest: { summary: StyleSummary; upToDate: boolean; analyzedAt: string | null } | null;
   analysesLeft: number;
   limits: { min: number; max: number };
   /** false when no API key is configured (analysis is off; the page says so). */

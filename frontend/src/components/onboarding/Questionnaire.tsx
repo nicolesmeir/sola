@@ -76,7 +76,7 @@ export function Questionnaire({ initial, mode, onSaved }: Props) {
       <header className="mx-auto mt-space-lg max-w-2xl text-center">
         <p className="label-caps flex items-center justify-center gap-3 text-secondary">
           <span aria-hidden="true" className="h-px w-6 bg-secondary/50" />
-          Curation Profile
+          {mode === "profile" ? "Style preferences" : "Curation Profile"}
           <span aria-hidden="true" className="h-px w-6 bg-secondary/50" />
         </p>
         <h1 id="question-title" ref={headingRef} tabIndex={-1} className="mt-4 font-serif outline-none text-headline-lg-mobile md:text-headline-lg">{q.title}</h1>
