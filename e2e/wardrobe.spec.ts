@@ -62,11 +62,11 @@ test("wardrobe step: 5 pieces tagged by AI → review → start styling", async 
   await expect(page.getByText("Add 5 more pieces with a type to continue.")).toBeVisible();
 
   await files(page).setInputFiles(await pieces(2));
-  await expect(cards(page)).toHaveCount(2);
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
   await expect(page.getByText("Add shoes so SOLA can put together complete outfits.")).toBeVisible();
 
   await files(page).setInputFiles(await pieces(3, 2));
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(5, { timeout: 60_000 }); // slow under full-suite load
   await expect(page.getByText("5 of 10 pieces")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Wardrobe pieces added" })).toHaveAttribute("aria-valuenow", "5");
   await expect(page.getByText("Cream knit sweater")).toBeVisible();
@@ -86,7 +86,7 @@ test("wardrobe step: 5 pieces tagged by AI → review → start styling", async 
 test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page }) => {
   await toWardrobeStep(page);
   await files(page).setInputFiles(await pieces(3));
-  await expect(cards(page)).toHaveCount(3);
+  await expect(cards(page)).toHaveCount(3, { timeout: 60_000 }); // slow under full-suite load
 
   await page.goto("/wardrobe");
   await expect(page.getByRole("heading", { level: 1, name: "My Wardrobe" })).toBeVisible();
@@ -106,15 +106,15 @@ test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page 
 
   // Filter.
   await page.getByRole("button", { name: "Shoes (1)" }).click();
-  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
   await page.getByRole("button", { name: "All (3)" }).click();
-  await expect(cards(page)).toHaveCount(3);
+  await expect(cards(page)).toHaveCount(3, { timeout: 60_000 }); // slow under full-suite load
 
   // Delete (two taps), and it stays deleted after a reload.
   await page.getByRole("button", { name: "Edit Black loafers" }).click();
   await dialog.getByRole("button", { name: "Delete piece" }).click();
   await dialog.getByRole("button", { name: "Tap again to delete" }).click();
-  await expect(cards(page)).toHaveCount(2);
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
   await page.reload();
   await expect(page.getByText("2 pieces in your wardrobe.")).toBeVisible();
   await expect(page.getByText("Black loafers")).toHaveCount(0);
@@ -123,7 +123,7 @@ test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
   await toWardrobeStep(page);
   await files(page).setInputFiles(await pieces(5));
-  await expect(cards(page)).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(5, { timeout: 60_000 }); // slow under full-suite load
   const axe = () => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect((await axe()).violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 

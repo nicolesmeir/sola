@@ -14,7 +14,7 @@ Female university students aged 18–25 with busy academic and social schedules.
 1. **User accounts** — register, log in; wardrobe and style profile saved securely per user.
 2. **Digital wardrobe** — upload individual clothing photos, view saved wardrobe, start small (~10 items) and grow over time.
 3. **Automatic AI clothing recognition** — AI identifies each uploaded item and categorizes it by **type** and **color**; user can correct misclassifications.
-4. **Personal style profile** — user uploads inspiration images (AI extracts preferred styles, colors, combinations) and completes a style questionnaire.
+4. **Personal style profile** — user uploads inspiration images (AI extracts preferred styles, colors, combinations) and completes a style questionnaire. **My Style** (`/style`) shows the analysis (aesthetic, palette, outfit formulas), the inspiration gallery (add/delete) and the answers (edit at `/style/preferences`, no onboarding repeat); reanalysis only on the student's click, same limits. Changing photos or answers keeps the last analysis but marks it out of date, and the stylist then follows her current answers.
 5. **AI personal stylist chat** — user describes plans/occasion in natural language (e.g. "I have classes today, I want something comfortable but stylish").
 6. **Personalized outfit recommendations** — built **exclusively** from the user's wardrobe, reflecting their style and the occasion; user can request multiple options (e.g. 3).
 7. **Visual outfit collages** — each recommended outfit rendered as a collage of the user's actual item photos.

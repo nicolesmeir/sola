@@ -26,6 +26,7 @@ import { createRequest, finishRequest, saveOutfits, selectOutfit } from "../db/r
 import { getLocation, getProfile, setLocation } from "../db/repos/profiles.js";
 import { listItems } from "../db/repos/wardrobe.js";
 import { MAX_EXPLANATION, MAX_REQUEST_LENGTH, USER_DAILY_OUTFIT_REQUESTS, validateOutfits } from "../domain/outfits.js";
+import { styleInputHash } from "../domain/style-summary.js";
 import { clampText } from "../domain/text.js";
 import { missingForOutfits, type Category } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
@@ -150,7 +151,11 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
       try {
         result = await stylist.style(text, {
           items: stylistItems,
-          style: { answers: style?.questionnaire ?? {}, summary: style?.summary ?? null },
+          style: {
+            answers: style?.questionnaire ?? {},
+            summary: style?.summary ?? null,
+            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.photos, style.questionnaire),
+          },
           location: await getLocation(db, userId),
           weather,
           today: today(),

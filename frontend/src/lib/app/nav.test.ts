@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { initialOf, isActive, NAV_ITEMS } from "./nav";
 
 describe("NAV_ITEMS", () => {
-  it("matches the Stitch navigation, with unbuilt pages marked Soon (no href)", () => {
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["AI Stylist", "My Wardrobe", "My Style"]);
-    expect(NAV_ITEMS.find((i) => i.label === "AI Stylist")?.href).toBe("/stylist");
-    expect(NAV_ITEMS.find((i) => i.label === "My Wardrobe")?.href).toBe("/wardrobe");
-    expect(NAV_ITEMS.filter((i) => !i.href).map((i) => i.label)).toEqual(["My Style"]);
+  it("matches the Stitch navigation; every page is built (no Soon items)", () => {
+    expect(NAV_ITEMS.map((i) => [i.label, i.href])).toEqual([
+      ["AI Stylist", "/stylist"],
+      ["My Wardrobe", "/wardrobe"],
+      ["My Style", "/style"],
+    ]);
+    expect(isActive("/style/preferences", "/style")).toBe(true);
+    expect(isActive("/stylist", "/style")).toBe(false);
   });
 });
 
