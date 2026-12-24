@@ -4,12 +4,39 @@ SOLA is an AI personal stylist for university students. You upload photos of clo
 
 See [PRD.md](PRD.md) for the full product requirements.
 
+**Live dev version:** https://frontend-dev-34b96cab.up.railway.app (test data only; the server sleeps when idle, so the first load can take up to a minute)
+
+## What a student can do
+
+1. **Sign up** with email and password.
+2. **Style questionnaire:** four quick questions about her everyday aesthetic, colours, fit and where she spends her week.
+3. **Inspiration:** upload 3 to 8 looks she loves. Claude turns them into a short style summary (this step can be skipped while AI is switched off).
+4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended). Each piece gets a type and colours, and she can correct them in one tap.
+5. **Review** her style and wardrobe, then **Start Styling**.
+6. **AI Stylist:** describe the day ("classes, then dinner with friends"), optionally add her city for the weather, and get outfit collages made only from her own photos.
+7. **My Wardrobe:** see, filter and edit every piece at any time.
+
+Photos stay private to each student's account. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://frontend-dev-34b96cab.up.railway.app/accessibility).
+
+> **AI status:** on the deployed dev version, AI is switched off until the Anthropic API is enabled. The app says so on screen and keeps the student's data ready. Tests and local runs use a fake AI (`AI_FAKE=1`).
+
+### Screenshots
+
+| Style questionnaire | Colours |
+|---|---|
+| ![Style questionnaire: what is your core daily aesthetic?](docs/screenshots/01-style-quiz.jpg) | ![Style questionnaire: which colours feel most like you?](docs/screenshots/02-colours.jpg) |
+| **Inspiration upload** | **Wardrobe setup** |
+| ![Show SOLA your style: upload 3 to 8 inspiration images](docs/screenshots/03-inspiration.jpg) | ![Build your wardrobe with ease: 10 of 10 pieces](docs/screenshots/04-wardrobe-setup.jpg) |
+| **AI Stylist** | **Weather by city** |
+| ![AI Stylist: what are we dressing for today?](docs/screenshots/05-stylist.jpg) | ![AI Stylist: add your city for the weather](docs/screenshots/06-weather-city.jpg) |
+
 ## Tech stack
 
 - **Frontend (`frontend/`):** Next.js (App Router, TypeScript) + Tailwind CSS
-- **Backend (`backend/`):** Node + TypeScript API (Hono): accounts and login (Better Auth), profile and onboarding
-- **Database:** Neon Postgres. **Photo storage:** Railway Buckets (coming with the wardrobe feature)
-- **AI:** Anthropic Claude API
+- **Backend (`backend/`):** Node + TypeScript API (Hono): accounts and login (Better Auth), profile, onboarding, wardrobe and stylist
+- **Database:** Neon Postgres. **Photo storage:** a private Railway Bucket; photos are re-encoded without location data and shown through short-lived links
+- **AI:** Anthropic Claude API (style analysis, clothing tagging, outfit generation)
+- **Hosting:** Railway (`dev` and `production` environments)
 
 ## Project layout
 
