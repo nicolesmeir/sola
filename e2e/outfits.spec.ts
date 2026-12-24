@@ -87,6 +87,22 @@ test("a starter chip works too, without a city (no weather)", async ({ page }) =
   await expect(page.getByText(/Weather data by Open-Meteo/)).toHaveCount(0);
 });
 
+test("long explanations are shown whole, ending at a sentence or word (never mid-word)", async ({ page }) => {
+  await onboarded(page);
+  await box(page).fill("Something for class, explain in detail");
+  await page.getByRole("button", { name: "Send" }).click();
+  const looks = page.getByRole("article");
+  await expect(looks).toHaveCount(2);
+  for (const look of await looks.all()) {
+    const p = look.locator("p").first();
+    const text = (await p.textContent())!.trim();
+    expect(text.length).toBeLessThanOrEqual(300);
+    expect(text).toMatch(/[.!?…]$/); // a complete sentence, or whole words + "…"
+    // Shown in full: not clipped by the card on this screen size.
+    expect(await p.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  }
+});
+
 test("the stylist with outfits has no WCAG 2.0 A/AA violations", async ({ page }) => {
   await onboarded(page);
   await box(page).fill("Something comfortable for the library");
