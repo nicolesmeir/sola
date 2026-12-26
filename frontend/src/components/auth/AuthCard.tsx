@@ -53,13 +53,23 @@ export function AuthCard({ mode, action }: Props) {
 
       <form action={formAction} className="relative mt-8 space-y-5">
         {isSignup && (
-          <Field label="First name" name="name" autoComplete="given-name" icon="person" placeholder="Maya" defaultValue={state?.values?.name} />
+          <Field
+            label="First name"
+            name="name"
+            autoComplete="given-name"
+            autoCapitalize="words"
+            icon="person"
+            placeholder="Maya"
+            defaultValue={state?.values?.name}
+          />
         )}
         <Field
           label="Email"
           name="email"
           type="email"
           autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
           icon="mail"
           placeholder="you@email.com"
           defaultValue={state?.values?.email}
