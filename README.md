@@ -10,15 +10,16 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 1. **Sign up** with email and password.
 2. **Style questionnaire:** four quick questions about her everyday aesthetic, colours, fit and where she spends her week.
-3. **Inspiration:** upload 3 to 8 looks she loves. Claude turns them into a short style summary (this step can be skipped while AI is switched off).
+3. **Inspiration:** upload 3 to 8 looks she loves. Claude turns them into a style analysis: her aesthetic, colour palette and outfit formulas (she can also skip this and analyze later).
 4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended). Each piece gets a type and colours, and she can correct them in one tap.
 5. **Review** her style and wardrobe, then **Start Styling**.
 6. **AI Stylist:** describe the day ("classes, then dinner with friends"), optionally add her city for the weather, and get outfit collages made only from her own photos.
 7. **My Wardrobe:** see, filter and edit every piece at any time.
+8. **My Style:** see her style analysis, add or remove inspiration looks, edit her answers and reanalyze.
 
 Photos stay private to each student's account. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://frontend-dev-34b96cab.up.railway.app/accessibility).
 
-> **AI status:** on the deployed dev version, AI is switched off until the Anthropic API is enabled. The app says so on screen and keeps the student's data ready. Tests and local runs use a fake AI (`AI_FAKE=1`).
+> **AI:** the deployed dev version uses the real Claude API, with daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
 
 ### Screenshots
 
@@ -29,6 +30,8 @@ Photos stay private to each student's account. The site follows Israeli Standard
 | ![Show SOLA your style: upload 3 to 8 inspiration images](docs/screenshots/03-inspiration.jpg) | ![Build your wardrobe with ease: 10 of 10 pieces](docs/screenshots/04-wardrobe-setup.jpg) |
 | **AI Stylist** | **Weather by city** |
 | ![AI Stylist: what are we dressing for today?](docs/screenshots/05-stylist.jpg) | ![AI Stylist: add your city for the weather](docs/screenshots/06-weather-city.jpg) |
+| **My Style: AI style analysis** | |
+| ![My Style: your personal aesthetic, Polished Off-Duty Classics, with a style summary](docs/screenshots/07-my-style.jpg) | |
 
 ## Tech stack
 
