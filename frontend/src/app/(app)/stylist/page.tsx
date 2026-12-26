@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { StylistSkeleton } from "@/components/ui/Skeleton";
 import { StylistChat } from "@/components/stylist/StylistChat";
 import { backendFetch } from "@/lib/api/backend";
 import { requireProfile, STEP_PATH } from "@/lib/onboarding/guard";
@@ -19,7 +20,7 @@ async function Stylist() {
 
 export default function StylistPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<StylistSkeleton />}>
       <Stylist />
     </Suspense>
   );
