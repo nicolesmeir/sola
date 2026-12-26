@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { answersSchema } from "./answers";
 import { describeAnswers, QUESTIONS } from "./questions";
@@ -23,10 +21,17 @@ describe("QUESTIONS", () => {
     }
   });
 
-  it("references images that exist in public/", () => {
-    for (const q of QUESTIONS)
-      for (const o of q.options)
-        if (o.image) expect(existsSync(join(process.cwd(), "public", o.image)), o.image).toBe(true);
+  it("draws every aesthetic as a custom line illustration (no stock photos)", () => {
+    const aesthetic = QUESTIONS.find((q) => q.id === "aesthetic")!;
+    expect(aesthetic.kind).toBe("illustration");
+    expect(aesthetic.options.map((o) => [o.id, o.illustration])).toEqual([
+      ["quiet-luxury", "quiet-luxury"],
+      ["french-classic", "french-classic"],
+      ["academic-tailored", "academic-tailored"],
+      ["elevated-casual", "elevated-casual"],
+    ]);
+    // Answers, labels and descriptions are unchanged.
+    expect(aesthetic.options.map((o) => o.label)).toEqual(["Quiet Luxury Minimalist", "Downtown French Classic", "Academic Tailored", "Elevated Casual"]);
   });
 });
 
