@@ -2,11 +2,14 @@
  * The 4-question style questionnaire. Content comes from the Stitch screens
  * `personal_style_questionnaire_simplified_step_1` and `personal_style_questionnaire_3`.
  */
+/** Line illustrations for the aesthetic options (components/onboarding/AestheticIllustration). */
+export type AestheticIllustrationId = "quiet-luxury" | "french-classic" | "academic-tailored" | "elevated-casual";
+
 export type QuestionOption = {
   id: string;
   label: string;
   description: string;
-  image?: string;
+  illustration?: AestheticIllustrationId;
   swatches?: string[];
   icon?: string;
 };
@@ -16,7 +19,7 @@ export type Question = {
   eyebrow: string;
   title: string;
   subtitle: string;
-  kind: "image" | "swatch" | "icon" | "chips";
+  kind: "illustration" | "swatch" | "icon" | "chips";
   multiple: boolean;
   options: QuestionOption[];
 };
@@ -27,13 +30,13 @@ export const QUESTIONS: Question[] = [
     eyebrow: "Aesthetic Mood",
     title: "What is your core daily aesthetic?",
     subtitle: "Select the signature tone that best matches your lifestyle. Choose one or more.",
-    kind: "image",
+    kind: "illustration",
     multiple: true,
     options: [
-      { id: "quiet-luxury", label: "Quiet Luxury Minimalist", description: "Clean lines, neutral palette & cashmere", image: "/questionnaire/quiet-luxury.jpg" },
-      { id: "french-classic", label: "Downtown French Classic", description: "Effortless trench coats, denim & loafers", image: "/questionnaire/french-classic.jpg" },
-      { id: "academic-tailored", label: "Academic Tailored", description: "Structured blazers, wool trousers & oxfords", image: "/questionnaire/academic-tailored.jpg" },
-      { id: "elevated-casual", label: "Elevated Casual", description: "Textured knits, relaxed silhouettes & flats", image: "/questionnaire/elevated-casual.jpg" },
+      { id: "quiet-luxury", label: "Quiet Luxury Minimalist", description: "Clean lines, neutral palette & cashmere", illustration: "quiet-luxury" },
+      { id: "french-classic", label: "Downtown French Classic", description: "Effortless trench coats, denim & loafers", illustration: "french-classic" },
+      { id: "academic-tailored", label: "Academic Tailored", description: "Structured blazers, wool trousers & oxfords", illustration: "academic-tailored" },
+      { id: "elevated-casual", label: "Elevated Casual", description: "Textured knits, relaxed silhouettes & flats", illustration: "elevated-casual" },
     ],
   },
   {

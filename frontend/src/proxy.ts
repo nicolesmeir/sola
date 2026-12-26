@@ -31,6 +31,6 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
 export const config = {
   matcher: [
     // everything except static assets and API routes
-    "/((?!_next/static|_next/image|api/|favicon.ico|questionnaire/|.*\\.(?:png|jpg|jpeg|svg|webp)$).*)",
+    "/((?!_next/static|_next/image|api/|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp)$).*)",
   ],
 };
