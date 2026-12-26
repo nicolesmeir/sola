@@ -1,6 +1,18 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
+import { NewYearPill } from "@/components/seasonal/NewYearPill";
 import { Icon } from "@/components/ui/Icon";
+
+/**
+ * Seasonal (New Year): a faint, static frost-and-champagne glow over the ivory page, made of
+ * Quiet Atelier colours (white frost, champagne #d6be96, blush wash #fdf6f7). No animation.
+ * It's a fixed layer behind the page, so the body keeps its #fbf9f6 background. Remove after the season.
+ */
+const WINTER_GLOW = [
+  "radial-gradient(ellipse 60% 45% at 0% 0%, rgba(255, 255, 255, 0.9), transparent 70%)",
+  "radial-gradient(ellipse 55% 40% at 100% 0%, rgba(214, 190, 150, 0.16), transparent 70%)",
+  "radial-gradient(ellipse 70% 40% at 50% 100%, rgba(253, 246, 247, 0.9), transparent 70%)",
+].join(", ");
 
 /**
  * Welcome page — layout and copy from the Codex `sola-welcome` page,
@@ -9,6 +21,7 @@ import { Icon } from "@/components/ui/Icon";
 export default function WelcomePage() {
   return (
     <div className="mx-auto grid min-h-svh w-full max-w-[1480px] grid-rows-[auto_1fr] px-[22px] py-7 md:px-[42px] md:py-[42px] lg:px-[68px] lg:py-12">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" style={{ backgroundImage: WINTER_GLOW }} />
       <header className="flex items-center">
         <Logo />
       </header>
@@ -53,6 +66,7 @@ export default function WelcomePage() {
                 Log in
               </Link>
             </p>
+            <NewYearPill />
           </div>
         </section>
       </main>
