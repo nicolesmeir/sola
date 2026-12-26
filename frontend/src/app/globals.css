@@ -211,3 +211,10 @@ html.chat-layout [data-chat-page] {
     animation-duration: 0s;
   }
 }
+/* Reduced motion turns every animation off (rule above), so the fade-in never runs: show
+   the "Getting your atelier ready…" message straight away instead of leaving it invisible. */
+@media (prefers-reduced-motion: reduce) {
+  .sola-delayed-fade {
+    opacity: 1;
+  }
+}
