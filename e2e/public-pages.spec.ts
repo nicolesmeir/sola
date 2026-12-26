@@ -69,3 +69,20 @@ test.describe("design", () => {
     });
   }
 });
+
+test.describe("add to home screen", () => {
+  test("serves the web app manifest and its icons", async ({ page, request }) => {
+    await page.goto("/");
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    const res = await request.get("/manifest.webmanifest");
+    expect(res.ok()).toBe(true);
+    const manifest = await res.json();
+    expect(manifest).toMatchObject({ short_name: "SOLA", start_url: "/stylist", display: "standalone" });
+    for (const icon of manifest.icons as { src: string }[]) {
+      const img = await request.get(icon.src);
+      expect(img.ok(), icon.src).toBe(true);
+      expect(img.headers()["content-type"]).toContain("image/png");
+    }
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
+  });
+});
