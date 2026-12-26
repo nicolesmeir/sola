@@ -17,7 +17,7 @@ export default function NotFound() {
         tabIndex={-1}
         className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-space-2xl text-center outline-none"
       >
-        <p className="label-caps tracking-widest text-blush-deep">Error 404</p>
+        <p className="label-caps tracking-widest text-blush-ink">Error 404</p>
         <h1 className="mt-4 font-serif text-headline-lg-mobile md:text-headline-md">
           This piece isn&apos;t in the wardrobe
         </h1>
