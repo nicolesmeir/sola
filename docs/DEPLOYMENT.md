@@ -104,5 +104,22 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 - **Upgrades:** any plan upgrade needs explicit approval.
 
 ## Before production (known issues, not blocking the MVP)
-- **Wardrobe item cap under concurrent uploads** (security review, PR #23): the 100-piece cap is checked inside the insert, so several simultaneous uploads at 99 pieces can slightly exceed it (the student's own quota only). Fix by locking the student's profile row (`select … for update`) or a per-user advisory lock in `addItem`.
-- **Cold start after the trial:** see "Sleep when idle" above.
+- ~~**Wardrobe item cap under concurrent uploads**~~ **fixed (2026-12-24):** `addItem` now counts and inserts inside one transaction under a per-student advisory lock (`pg_advisory_xact_lock`), so simultaneous uploads can't pass the 100-piece cap (DB test: 10 parallel inserts at a cap of 3 → exactly 3).
+- **Cold start after the trial:** see "Cold starts after the trial" below.
+
+## Cold starts after the trial (investigated 2026-12-24, no plan change made)
+**What changes:** on the Free plan every service runs serverless: it sleeps after 5–10 minutes without *outbound* traffic and wakes on the next request (Railway docs, Free plan). Today the dev backend stays awake; after ~2027-01-19 it can't, unless the account upgrades.
+
+**What a cold start costs a student:** the first visit after an idle period wakes the frontend (a few seconds), then the backend (~13 s to listen, measured 2026-12-21). In that test the woken frontend also kept reaching the backend's *old* private address for up to ~40 s. So the first page that needs data can take up to ~45 s, once per idle period. The page shows "Getting your atelier ready…" meanwhile, and nothing fails (`lib/api/wake.ts` retries only requests that never reached the backend).
+
+**Free mitigation (in place since this PR):** every page request to the frontend also wakes the backend in the background, at most once a minute (`lib/api/warm.ts`, called from `proxy.ts`). A student usually spends 10–30 s on the welcome and login pages, so the backend is mostly awake by the time she has signed in.
+
+**Options:**
+| Option | Reliability | Cost | Notes |
+| --- | --- | --- | --- |
+| **A. Hobby plan** (recommended for the pilot) | Always on: no cold starts | $5/month, which includes $5 of usage; SOLA uses ~$2–4/month, so ~$5/month in total | Needs the user's approval. Also allows custom domains and choosing the region. |
+| B. Free plan + the warm-up above | First visit after idle: usually a short wait, worst case ~45 s once | $0 | Untested on the Free plan. Can be measured on dev by letting the backend sleep for a day (a settings change on dev, no cost; ask first). |
+| C. Keep the backend awake on the Free plan with outbound traffic (e.g. a held database connection) | Like A | $0 on Railway | Not recommended: keeps the Neon compute awake 24/7 and uses up its free compute hours, and works against the plan's intent. |
+| D. Merge frontend and backend into one service | No private-network hop | $0 | Not possible: the lecturer requires separate frontend and backend. |
+
+Also check before the pilot: the Free plan allows 3 services per project and 1 bucket. With `frontend`, `backend` and `sola-photos` in both `dev` and `production`, confirm how Railway counts services across environments.

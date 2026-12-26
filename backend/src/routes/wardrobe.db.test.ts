@@ -236,6 +236,19 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
     });
   });
 
+  it("simultaneous uploads can't go past the wardrobe cap (one lock per student)", async () => {
+    const a = await insertUser(db.app!, "Cap");
+    const b = await insertUser(db.app!, "Other");
+    await ensureProfile(db.app!, a, "Cap");
+    await ensureProfile(db.app!, b, "Other");
+    const add = (user: string) =>
+      addItem(db.app!, user, { imagePath: newPhotoKey("wardrobe", user), category: "top", colors: ["black"], name: "Tee", aiTagged: false }, 3);
+    const results = await Promise.all(Array.from({ length: 10 }, () => add(a)));
+    expect(results.filter(Boolean)).toHaveLength(3);
+    expect(await listItems(db.app!, a)).toHaveLength(3);
+    expect(await add(b)).not.toBeNull(); // another student's cap is separate
+  });
+
   it("the review step can't be completed early", async () => {
     const a = app();
     const { cookie } = await student(a, "Rush");
