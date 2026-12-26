@@ -44,11 +44,11 @@ export function WardrobeSkeleton() {
   );
 }
 
-/** AI Stylist: greeting, occasion chips and the message box. */
+/** AI Stylist: greeting, occasion chips and the message box (at the bottom, as in the chat). */
 export function StylistSkeleton() {
   return (
     <Loading label="Loading your stylist…">
-      <div className="mx-auto flex max-w-[1440px] flex-col items-center px-margin-mobile py-space-lg text-center lg:px-margin">
+      <div className="mx-auto flex min-h-[calc(100svh-13rem)] max-w-[1440px] flex-col items-center px-margin-mobile pt-space-xl pb-3 text-center lg:px-margin">
         <Block className="h-7 w-28 rounded-full" />
         <Block className="mt-6 h-12 w-[min(36rem,100%)]" />
         <Block className="mt-3 h-12 w-[min(26rem,90%)]" />
@@ -57,7 +57,7 @@ export function StylistSkeleton() {
             <Block key={i} className="h-10 w-32 rounded-full" />
           ))}
         </div>
-        <Block className="mt-space-2xl h-16 w-full max-w-4xl" />
+        <Block className="mt-auto h-16 w-full max-w-5xl" />
       </div>
     </Loading>
   );
