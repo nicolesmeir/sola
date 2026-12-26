@@ -50,7 +50,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
 
 function ShellFrame({ account, children }: { account?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col">
+    <div data-app-shell className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-40 border-b border-surface-variant bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-6 px-margin-mobile lg:px-margin">
           <Logo />

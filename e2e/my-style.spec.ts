@@ -96,8 +96,21 @@ test("skipped analysis → empty state → add looks → analyze → aesthetic, 
   await expect(page.getByText(/already up to date/)).toBeVisible();
   await expect(page.getByText("1 analysis left today")).toBeVisible();
 
-  // Deleting a look keeps the analysis but marks it out of date.
+  // Deleting asks first: "Keep it" and Esc both cancel.
   await page.getByRole("button", { name: "Delete look 1" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete look 1?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Delete look 1" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
+
+  // Confirmed: the look goes, and the analysis stays but is marked out of date.
+  await page.getByRole("button", { name: "Delete look 1" }).click();
+  await page.getByRole("dialog", { name: "Delete look 1?" }).getByRole("button", { name: "Delete look" }).click();
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(2);
   await expect(page.getByText("Out of date")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Quiet Luxury & Soft Tailoring" })).toBeVisible();
@@ -121,8 +134,12 @@ test("edit style preferences without repeating onboarding; still saved after log
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Save answers" }).click();
 
-  await expect(page).toHaveURL(/\/style\?saved=preferences$/);
   await expect(page.getByText("Your style preferences are saved.")).toBeVisible();
+  // Shown once: the address is tidied, so a refresh doesn't repeat it.
+  await expect(page).toHaveURL(/\/style$/);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Your style profile" })).toBeVisible();
+  await expect(page.getByText("Your style preferences are saved.")).toHaveCount(0);
   await expect(prefs.getByText("Feminine & Flowing")).toBeVisible();
   await expect(prefs.getByText("Relaxed & Oversized")).toHaveCount(0);
   // Onboarding wasn't reset: still on the wardrobe step.

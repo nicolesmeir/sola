@@ -23,6 +23,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#fbf9f6",
+  // Android: the on-screen keyboard shrinks the layout, so the stylist's message box stays above it.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
