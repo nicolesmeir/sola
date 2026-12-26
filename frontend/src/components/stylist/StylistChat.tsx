@@ -198,6 +198,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
           id={inputId}
           rows={1}
           maxLength={500}
+          enterKeyHint="send"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
