@@ -162,8 +162,14 @@
   opacity: 0;
   animation: sola-fade-in 0.4s ease-out 1.5s forwards;
 }
+/* Loading skeletons: a short delay so fast loads don't flash them. */
+.sola-skeleton-fade {
+  opacity: 0;
+  animation: sola-fade-in 0.3s ease-out 0.25s forwards;
+}
 @media (prefers-reduced-motion: reduce) {
-  .sola-delayed-fade {
+  .sola-delayed-fade,
+  .sola-skeleton-fade {
     animation-duration: 0s;
   }
 }

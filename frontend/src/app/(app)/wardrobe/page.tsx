@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { WardrobeSkeleton } from "@/components/ui/Skeleton";
 import { Icon } from "@/components/ui/Icon";
 import { WardrobeManager } from "@/components/wardrobe/WardrobeManager";
 import { backendFetch } from "@/lib/api/backend";
@@ -35,7 +36,7 @@ async function Wardrobe() {
 
 export default function WardrobePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<WardrobeSkeleton />}>
       <Wardrobe />
     </Suspense>
   );

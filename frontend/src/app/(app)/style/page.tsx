@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { StyleSkeleton } from "@/components/ui/Skeleton";
 import { MyStyle } from "@/components/style/MyStyle";
 import { Icon } from "@/components/ui/Icon";
 import { backendFetch } from "@/lib/api/backend";
@@ -45,7 +46,7 @@ async function Style() {
 
 export default function StylePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<StyleSkeleton />}>
       <Style />
     </Suspense>
   );
