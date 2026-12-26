@@ -4,6 +4,7 @@
  */
 import type { Category, Color } from "../../domain/wardrobe.js";
 import type { Db } from "../pool.js";
+import type { TxDb } from "./ai-usage.js";
 
 export type WardrobeItem = {
   id: string;
@@ -52,15 +53,29 @@ export type NewItem = { imagePath: string; category: Category | null; colors: Co
  * Adds an item while the student has fewer than `max` (a soft cap: two simultaneous
  * uploads at the limit could both land). Returns null when full.
  */
-export async function addItem(db: Db, userId: string, item: NewItem, max: number): Promise<WardrobeItem | null> {
-  const { rows } = await db.query<Row>(
-    `insert into clothing_items (user_id, image_path, category, colors, name, ai_tagged)
-     select $1, $2, $3, $4, $5, $6
-      where (select count(*) from clothing_items where user_id = $1) < $7
-     returning ${COLUMNS}`,
-    [userId, item.imagePath, item.category, item.colors, item.name, item.aiTagged, max],
-  );
-  return rows[0] ? toItem(rows[0]) : null;
+export async function addItem(db: TxDb, userId: string, item: NewItem, max: number): Promise<WardrobeItem | null> {
+  // The count and the insert run under a per-student lock (released at commit), so
+  // simultaneous uploads at 99 pieces can't go past the cap. A transaction-level advisory
+  // lock works through Neon's pooler and needs no extra grants.
+  const client = await db.connect();
+  try {
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock(hashtextextended('sola:wardrobe:' || $1::text, 0))", [userId]);
+    const { rows } = await client.query<Row>(
+      `insert into clothing_items (user_id, image_path, category, colors, name, ai_tagged)
+       select $1, $2, $3, $4, $5, $6
+        where (select count(*) from clothing_items where user_id = $1) < $7
+       returning ${COLUMNS}`,
+      [userId, item.imagePath, item.category, item.colors, item.name, item.aiTagged, max],
+    );
+    await client.query("commit");
+    return rows[0] ? toItem(rows[0]) : null;
+  } catch (err) {
+    await client.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export type ItemPatch = Partial<{ category: Category; colors: Color[]; name: string }>;

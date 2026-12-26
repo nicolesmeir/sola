@@ -138,6 +138,44 @@
   }
 }
 
+/*
+ * AI Stylist chat (StylistChat adds .chat-layout to <html> while it's on screen): the page
+ * is exactly one screen tall and only the conversation scrolls, like ChatGPT. The height
+ * follows the visual viewport (--chat-viewport), so the message box stays above the
+ * on-screen keyboard; on phones the tab bar hides while typing (.chat-typing).
+ */
+html.chat-layout {
+  overflow: hidden;
+}
+html.chat-layout body {
+  height: var(--chat-viewport, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+}
+html.chat-layout body > footer {
+  display: none; /* the chat shows the Accessibility statement link under the message box */
+}
+html.chat-layout [data-app-shell] {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+html.chat-layout #main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.chat-layout [data-chat-page] {
+  min-height: 0;
+}
+@media (max-width: 767px) {
+  html.chat-layout.chat-typing nav[data-bottom-nav] {
+    display: none;
+  }
+  html.chat-layout.chat-typing body {
+    padding-bottom: 0;
+  }
+}
+
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
   line-height: 1;
@@ -171,5 +209,14 @@
   .sola-delayed-fade,
   .sola-skeleton-fade {
     animation-duration: 0s;
+  }
+}
+/* Reduced motion turns every animation off (rule above), so the fade-ins never run: show
+   the "Getting your atelier ready…" message and the loading skeletons straight away
+   (still, without the pulse) instead of leaving them invisible. */
+@media (prefers-reduced-motion: reduce) {
+  .sola-delayed-fade,
+  .sola-skeleton-fade {
+    opacity: 1;
   }
 }
