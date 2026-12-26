@@ -211,10 +211,12 @@ html.chat-layout [data-chat-page] {
     animation-duration: 0s;
   }
 }
-/* Reduced motion turns every animation off (rule above), so the fade-in never runs: show
-   the "Getting your atelier ready…" message straight away instead of leaving it invisible. */
+/* Reduced motion turns every animation off (rule above), so the fade-ins never run: show
+   the "Getting your atelier ready…" message and the loading skeletons straight away
+   (still, without the pulse) instead of leaving them invisible. */
 @media (prefers-reduced-motion: reduce) {
-  .sola-delayed-fade {
+  .sola-delayed-fade,
+  .sola-skeleton-fade {
     opacity: 1;
   }
 }
