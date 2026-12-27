@@ -84,6 +84,7 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 5. Separate secrets and Neon branches per environment. The `dev` and `production` variable sets must not share `BETTER_AUTH_SECRET` or a Neon branch.
 
 ## Verifying a deploy
+- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md) (`npm run smoke -- <frontend URL>`, or Actions → **Smoke checks**). They check public pages, the 404 page, security headers, the secure session cookie and backend isolation without creating accounts, so they're safe for `production`.
 - **`dev`:** run the regression specs that don't create accounts against the live URL:
   ```bash
   E2E_BASE_URL=https://frontend-dev-34b96cab.up.railway.app npx playwright test \
