@@ -126,7 +126,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(((await tooFew.json()) as Json).error).toBe(COPY.tooFew);
     const third = (await (await upload(cookie)).json()) as Json;
     expect(third.key).toMatch(/^inspiration\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
-    expect(third.url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(third.url).toBe(`/photos/${third.key}`); // shown through SOLA's own address
 
     const before = analyzer.calls;
     const first = (await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json;

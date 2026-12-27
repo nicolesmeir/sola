@@ -220,7 +220,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
                 aria-label={`Edit ${itemTitle(item)}`}
                 className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm"
               >
-                {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.url} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                 <span className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-surface-bright/90 text-on-surface shadow-sm">

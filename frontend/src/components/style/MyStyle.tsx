@@ -253,7 +253,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
             <ul className="mt-4 grid grid-cols-2 gap-3 md:gap-4">
               {photos.map((p, i) => (
                 <li key={p.key} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm">
-                  {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                  {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={p.url}
