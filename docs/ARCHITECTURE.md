@@ -87,9 +87,9 @@ flowchart LR
   daily -->|no| limit["friendly limit message<br/>no call"]
   daily -->|yes| cap{"worst case fits<br/>under the total cap?<br/>ai_spend"}
   cap -->|no| budget["honest budget message<br/>daily slot given back"]
-  cap -->|yes| call["Claude call"]
-  call -->|answer| settle["settle to the real cost"]
-  call -->|technical failure| release["release the reservation<br/>refund the daily slot"]
+  cap -->|yes| claudecall["Claude call"]
+  claudecall -->|answer| settled["settle to the real cost"]
+  claudecall -->|technical failure| released["release the reservation<br/>refund the daily slot"]
 ```
 
 Unchanged photos and answers reuse the saved style analysis (input hash) without a call. Without `ANTHROPIC_API_KEY`, the AI features are off and cost nothing.
