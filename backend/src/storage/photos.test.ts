@@ -33,7 +33,7 @@ describe("memory storage (local/tests only)", () => {
     const key = newInspirationKey(maya);
     await s.put(key, Buffer.from("jpeg"));
     expect(await s.get(key)).toEqual(Buffer.from("jpeg"));
-    expect(await s.displayUrl(key)).toBe(`data:image/jpeg;base64,${Buffer.from("jpeg").toString("base64")}`);
+    expect(await s.displayUrl(key)).toBe(`/photos/${key}`); // SOLA's own address, never the bucket
     await s.delete(key);
     await expect(s.get(key)).rejects.toThrow();
   });

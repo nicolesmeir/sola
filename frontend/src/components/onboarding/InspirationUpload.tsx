@@ -180,7 +180,7 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-5">
             {photos.map((p, i) => (
               <li key={p.key} className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm">
-                {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={p.url}

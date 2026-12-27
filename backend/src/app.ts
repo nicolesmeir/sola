@@ -12,6 +12,7 @@ import { answersSchema } from "./domain/questionnaire.js";
 import { safeErrorSummary } from "./log.js";
 import { inspirationRoutes } from "./routes/inspiration.js";
 import { stylistRoutes } from "./routes/stylist.js";
+import { photoRoutes } from "./routes/photos.js";
 import { wardrobeRoutes } from "./routes/wardrobe.js";
 import type { PhotoStorage } from "./storage/photos.js";
 import type { WeatherClient } from "./weather/weather.js";
@@ -98,7 +99,7 @@ export function createApp({
     await next();
   });
 
-  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*", "/api/stylist", "/api/stylist/*", "/api/outfits/*", "/api/weather/*", "/api/profile/*"]) {
+  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*", "/api/stylist", "/api/stylist/*", "/api/outfits/*", "/api/weather/*", "/api/profile/*", "/api/photos/*"]) {
     app.use(path, requireTrustedOrigin, requireUser);
   }
 
@@ -154,6 +155,7 @@ export function createApp({
   app.route("/", inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, aiTestCounters }));
   app.route("/", wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTestCounters }));
   app.route("/", stylistRoutes({ db, storage, stylist, weather, outfitGlobalDailyLimit, aiTestCounters }));
+  app.route("/", photoRoutes({ storage }));
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
