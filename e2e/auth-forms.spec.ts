@@ -1,4 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** Email: no auto-capital, autocorrect or spell-check, so "maya@…" isn't changed to "Maya@…". */
+async function expectPlainEmailField(page: Page) {
+  const email = page.getByLabel("Email");
+  await expect(email).toHaveAttribute("autocapitalize", "none");
+  await expect(email).toHaveAttribute("autocorrect", "off");
+  await expect(email).toHaveAttribute("spellcheck", "false");
+  await expect(email).toHaveJSProperty("spellcheck", false);
+}
 
 /**
  * Account forms. These cover validation, which runs before any call to the auth
@@ -14,6 +23,14 @@ test.describe("sign up form", () => {
     await expect(page.getByLabel("Password")).toHaveAttribute("autocomplete", "new-password");
     await expect(page.getByRole("button", { name: "Begin Personal Style Setup" })).toBeVisible();
     await expect(page.getByText("Your wardrobe photos stay private to your account.")).toBeVisible();
+  });
+
+  test("phone keyboards leave the email alone and capitalize the first name", async ({ page }) => {
+    await page.goto("/signup");
+    await expectPlainEmailField(page);
+    const firstName = page.getByLabel("First name");
+    await expect(firstName).toHaveAttribute("autocapitalize", "words");
+    await expect(firstName).toHaveJSProperty("autocapitalize", "words");
   });
 
   test("won't submit with empty fields", async ({ page }) => {
@@ -49,6 +66,11 @@ test.describe("log in form", () => {
     await expect(page.getByLabel("First name")).toHaveCount(0);
     await expect(page.getByLabel("Password")).toHaveAttribute("autocomplete", "current-password");
     await expect(page.getByRole("button", { name: "Enter Your Atelier" })).toBeVisible();
+  });
+
+  test("phone keyboards leave the email alone", async ({ page }) => {
+    await page.goto("/login");
+    await expectPlainEmailField(page);
   });
 
   test("explains a too-short password", async ({ page }) => {
