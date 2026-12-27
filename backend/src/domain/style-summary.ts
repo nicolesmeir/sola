@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-/** Inspiration photos per student: enough to see a pattern, few enough to keep analysis cheap. */
+/**
+ * Inspiration: up to 15 looks in the gallery (user decision 2026-12-26). The student picks
+ * 3–8 of them for the AI analysis, so each analysis stays as cheap as before.
+ */
 export const MIN_INSPIRATION_PHOTOS = 3;
-export const MAX_INSPIRATION_PHOTOS = 8;
+export const MAX_INSPIRATION_PHOTOS = 15;
+export const MAX_ANALYZED_PHOTOS = 8;
 
 /** Spending safeguard: Claude style analyses per student per UTC day (approved plan). */
 export const USER_DAILY_ANALYSES = 2;

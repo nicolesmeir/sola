@@ -5,5 +5,7 @@ import { defineConfig } from "vitest/config";
  * Neon branch via `npm run test:db:neon`). Each file uses its own throwaway schema.
  */
 export default defineConfig({
-  test: { include: ["src/**/*.db.test.ts"], environment: "node", testTimeout: 30_000, hookTimeout: 60_000 },
+  // Every file migrates its own schema under one shared migration lock, so setup can queue
+  // behind the other files on a remote database: generous limits.
+  test: { include: ["src/**/*.db.test.ts"], environment: "node", testTimeout: 60_000, hookTimeout: 180_000 },
 });

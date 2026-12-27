@@ -103,6 +103,86 @@ test("long explanations are shown whole, ending at a sentence or word (never mid
   }
 });
 
+test("chat layout: the message box stays on screen, only the conversation scrolls, cards never sit under the box", async ({ page, isMobile }) => {
+  await onboarded(page);
+  const composer = page.locator("[data-chat-composer]");
+  const conversation = page.locator("[data-chat-scroll]");
+  for (const [i, ask] of ["Something for class", "Dinner with friends tonight"].entries()) {
+    await box(page).fill(ask);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByRole("article")).toHaveCount(2 * (i + 1));
+    await expect(composer).toBeInViewport({ ratio: 1 });
+  }
+
+  // The page itself never scrolls; the conversation does.
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight + 1)).toBe(true);
+  expect(await conversation.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  const c = (await composer.boundingBox())!;
+  expect(c.y + c.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1); // fully on screen
+  if (isMobile) {
+    // While typing (focus stays in the box after Send), the tab bar steps aside for the
+    // keyboard; once she's done, the box sits right above the tab bar.
+    const nav = page.locator("nav[data-bottom-nav]");
+    await expect(nav).toBeHidden();
+    await expect(composer).toBeInViewport({ ratio: 1 });
+    await box(page).blur();
+    await expect(nav).toBeVisible();
+    const after = (await composer.boundingBox())!;
+    expect(after.y + after.height).toBeLessThanOrEqual((await nav.boundingBox())!.y + 1);
+  }
+
+  // At the very end, the last card's button is fully above the message box.
+  await conversation.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  const lastSelect = page.getByRole("article").last().getByRole("button", { name: "Select outfit" });
+  await expect(lastSelect).toBeInViewport({ ratio: 1 });
+  const s = (await lastSelect.boundingBox())!;
+  expect(s.y + s.height).toBeLessThanOrEqual((await composer.boundingBox())!.y);
+
+  // Scrolled up: a subtle button brings her back to the latest message.
+  await conversation.evaluate((el) => el.scrollTo({ top: 0 }));
+  const toLatest = page.getByRole("button", { name: "Scroll to the latest message" });
+  await expect(toLatest).toBeVisible();
+  await toLatest.click();
+  await expect.poll(() => conversation.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(100);
+  await expect(toLatest).toBeHidden();
+
+  // Leaving the chat gives other pages their normal scrolling and footer back.
+  await page.getByRole("link", { name: "My Wardrobe" }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/wardrobe$/);
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("chat-layout"))).toBe(false);
+  await expect(page.locator("body > footer")).toBeVisible();
+});
+
+test("a reply that arrives while she reads older messages doesn't move her; New reply takes her there", async ({ page }) => {
+  await onboarded(page);
+  const conversation = page.locator("[data-chat-scroll]");
+  await box(page).fill("Something for class");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article")).toHaveCount(2);
+
+  // Slow down the next answer, and scroll up to read while it's on its way.
+  await page.route(
+    (url) => url.pathname === "/stylist",
+    async (route) => {
+      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 3000));
+      await route.fallback();
+    },
+  );
+  await box(page).fill("Dinner with friends tonight");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Styling you from your wardrobe…")).toBeVisible();
+  await page.waitForTimeout(700); // let the scroll to her own message finish
+  await conversation.evaluate((el) => el.scrollTo({ top: 0 }));
+
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await page.waitForTimeout(500);
+  expect(await conversation.evaluate((el) => el.scrollTop)).toBeLessThan(40); // not moved
+  const newReply = page.getByRole("button", { name: "New reply: scroll to the latest message" });
+  await expect(newReply).toBeVisible();
+  await newReply.click();
+  await expect.poll(() => conversation.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(100);
+});
+
 test("the stylist with outfits has no WCAG 2.0 A/AA violations", async ({ page }) => {
   await onboarded(page);
   await box(page).fill("Something comfortable for the library");

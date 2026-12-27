@@ -121,6 +121,7 @@ test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page 
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
+  test.setTimeout(180_000); // the longest flow here (5 uploads, review, My Wardrobe) against a remote database
   await toWardrobeStep(page);
   await files(page).setInputFiles(await pieces(5));
   await expect(cards(page)).toHaveCount(5, { timeout: 60_000 }); // slow under full-suite load

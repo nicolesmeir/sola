@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakeWeatherClient } from "../../weather/weather.js";
 import { createClaudeStylist, createFakeStylist, STYLIST_MODEL, StylistUnavailable } from "./agent.js";
+import { AiBudgetExhausted, type SpendGuard } from "../spend-guard.js";
 import { createToolExecutor, type StylistContext } from "./tools.js";
 
 /** The real Claude agent loop against a stubbed fetch: no network, no cost. */
@@ -59,7 +60,7 @@ describe("Claude stylist agent", () => {
     expect(result).toMatchObject({ kind: "answer", answer: final, weather: { city: "Tel Aviv", minC: 14, maxC: 21 } });
 
     const first = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-    expect(first.model).toBe("claude-opus-5-5");
+    expect(first.model).toBe("claude-haiku-5-5"); // the default since 2026-12-27
     expect(first.tools.map((t: { name: string; strict: boolean }) => [t.name, t.strict])).toEqual([
       ["get_wardrobe", true],
       ["get_style_profile", true],
@@ -121,5 +122,43 @@ describe("get_style_profile (My Style edits reach the stylist)", () => {
     const stale = await read({ answers: { palette: ["noir-navy"] }, summary, summaryUpToDate: false });
     expect(stale.note).toMatch(/follow her current questionnaire answers/);
     expect((await read({ answers: {}, summary: null })).style_summary).toBe("not analyzed yet");
+  });
+});
+
+describe("model choice and the AI budget", () => {
+  const final = { message: "Here you go.", outfits: [{ title: "Easy", item_ids: ["t1", "b1", "s1"], explanation: "Comfortable for class." }], missing: [] };
+  const stub = () =>
+    vi.fn(async (_url: unknown, init?: RequestInit) => {
+      void init;
+      return new Response(JSON.stringify(msg("end_turn", [{ type: "text", text: JSON.stringify(final) }])), {
+        status: 200,
+        headers: { "content-type": "application/json", "request-id": "req" },
+      });
+    });
+
+  it("can still run on Opus 5.5, with the same request shape", async () => {
+    const fetch = stub();
+    const logs: string[] = [];
+    const stylist = createClaudeStylist(FAKE_KEY, { model: "claude-opus-5-5", fetch: fetch as unknown as typeof globalThis.fetch, log: (m) => logs.push(m) });
+    expect((await stylist.style("class", ctx())).kind).toBe("answer");
+    const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+    expect(body.model).toBe("claude-opus-5-5");
+    expect(body.output_config.effort).toBe("medium");
+    expect(body.tools.every((t: { strict: boolean }) => t.strict)).toBe(true);
+    expect(logs.at(-1)).toContain("claude-opus-5-5");
+  });
+
+  it("every turn goes through the budget guard; a used-up budget before the first call is passed on", async () => {
+    const fetch = stub();
+    const seen: string[] = [];
+    const spend: SpendGuard = { run: async (params, call) => (seen.push(params.model), call()) };
+    const stylist = createClaudeStylist(FAKE_KEY, { spend, fetch: fetch as unknown as typeof globalThis.fetch, log: () => {} });
+    await stylist.style("class", ctx());
+    expect(seen).toEqual(["claude-haiku-5-5"]);
+
+    const broke: SpendGuard = { run: async () => Promise.reject(new AiBudgetExhausted()) };
+    const blocked = createClaudeStylist(FAKE_KEY, { spend: broke, fetch: fetch as unknown as typeof globalThis.fetch, log: () => {} });
+    await expect(blocked.style("class", ctx())).rejects.toBeInstanceOf(AiBudgetExhausted);
+    expect(fetch).toHaveBeenCalledTimes(1); // only the first stylist's call reached "Claude"
   });
 });

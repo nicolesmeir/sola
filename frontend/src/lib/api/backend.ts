@@ -15,9 +15,16 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4000";
 const CLIENT_IP_HEADER = "x-sola-client-ip";
 const IP = /^[0-9a-fA-F:.]{2,45}$/;
 
-type Init = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown };
+type Init = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** Photo revalidation only: a photo ETag (`"<uuid>"`) the browser already has. */
+  ifNoneMatch?: string;
+};
 
-export async function backendFetch(path: string, { method = "GET", body }: Init = {}): Promise<Response> {
+const PHOTO_ETAG = /^"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"$/;
+
+export async function backendFetch(path: string, { method = "GET", body, ifNoneMatch }: Init = {}): Promise<Response> {
   const [jar, incoming] = await Promise.all([cookies(), headers()]);
   const out = new Headers({ accept: "application/json" });
 
@@ -35,6 +42,7 @@ export async function backendFetch(path: string, { method = "GET", body }: Init 
 
   const ip = clientIp(incoming);
   if (ip) out.set(CLIENT_IP_HEADER, ip);
+  if (ifNoneMatch && PHOTO_ETAG.test(ifNoneMatch)) out.set("if-none-match", ifNoneMatch);
 
   // FormData (photo uploads) sets its own multipart content type; everything else is JSON.
   const isForm = body instanceof FormData;

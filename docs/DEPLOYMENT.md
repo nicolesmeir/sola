@@ -100,9 +100,33 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
 - **Neon:** Free plan, $0.
 - **Railway Bucket** (`sola-photos`, `dev` only, created 2026-12-21): $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 50 MB. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
-- **Claude (style analysis):** `claude-opus-5-5`, about $0.05–0.08 per analysis. Not enabled yet (no key). Safeguards: 2/student/day, global daily limit, one at a time per student, unchanged input reuses the saved summary, Anthropic workspace spend limit.
+- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 chosen looks); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
 - **Upgrades:** any plan upgrade needs explicit approval.
 
+## AI budget (persistent, per environment)
+Every Claude call reserves its worst-case cost in the `ai_spend` table and is refused once `AI_TOTAL_BUDGET_USD` would be passed; afterwards it's settled to the real cost (or released if nothing was billed). It survives restarts and redeploys. The backend logs one line per call (`[ai] budget: outfits $0.0010, $0.1234 of $4.3500 used`), with no user data.
+- **One Anthropic balance, two ledgers.** `dev` and `production` each have their own database, so each has its own budget. Set them so they add up to no more than the balance, e.g. production $4.10 and dev $0.25, keeping $0.50 in reserve for verification.
+- **Hard limit at Anthropic as well (user's step, Console):** a separate workspace and API key per environment, each with a spend limit matching its budget, and automatic reload off. Anthropic then refuses calls past the limit even if SOLA's ledger were wrong; SOLA shows the same honest message.
+- **Checking what's spent:** `select feature, model, count(*), sum(cost_microusd)/1e6 as usd from ai_spend where not test group by 1, 2;` (run as the owner role).
+- **Changing a budget** is a Railway variable change (`AI_TOTAL_BUDGET_USD`), approved by the user. Raising it doesn't buy credit; it only lets SOLA use more of the existing balance.
+
 ## Before production (known issues, not blocking the MVP)
-- **Wardrobe item cap under concurrent uploads** (security review, PR #23): the 100-piece cap is checked inside the insert, so several simultaneous uploads at 99 pieces can slightly exceed it (the student's own quota only). Fix by locking the student's profile row (`select … for update`) or a per-user advisory lock in `addItem`.
-- **Cold start after the trial:** see "Sleep when idle" above.
+- ~~**Wardrobe item cap under concurrent uploads**~~ **fixed (2026-12-24):** `addItem` now counts and inserts inside one transaction under a per-student advisory lock (`pg_advisory_xact_lock`), so simultaneous uploads can't pass the 100-piece cap (DB test: 10 parallel inserts at a cap of 3 → exactly 3).
+- **Cold start after the trial:** see "Cold starts after the trial" below.
+
+## Cold starts after the trial (investigated 2026-12-24, no plan change made)
+**What changes:** on the Free plan every service runs serverless: it sleeps after 5–10 minutes without *outbound* traffic and wakes on the next request (Railway docs, Free plan). Today the dev backend stays awake; after ~2027-01-19 it can't, unless the account upgrades.
+
+**What a cold start costs a student:** the first visit after an idle period wakes the frontend (a few seconds), then the backend (~13 s to listen, measured 2026-12-21). In that test the woken frontend also kept reaching the backend's *old* private address for up to ~40 s. So the first page that needs data can take up to ~45 s, once per idle period. The page shows "Getting your atelier ready…" meanwhile, and nothing fails (`lib/api/wake.ts` retries only requests that never reached the backend).
+
+**Free mitigation (in place since this PR):** every page request to the frontend also wakes the backend in the background, at most once a minute (`lib/api/warm.ts`, called from `proxy.ts`). A student usually spends 10–30 s on the welcome and login pages, so the backend is mostly awake by the time she has signed in.
+
+**Options:**
+| Option | Reliability | Cost | Notes |
+| --- | --- | --- | --- |
+| **A. Hobby plan** (recommended for the pilot) | Always on: no cold starts | $5/month, which includes $5 of usage; SOLA uses ~$2–4/month, so ~$5/month in total | Needs the user's approval. Also allows custom domains and choosing the region. |
+| B. Free plan + the warm-up above | First visit after idle: usually a short wait, worst case ~45 s once | $0 | Untested on the Free plan. Can be measured on dev by letting the backend sleep for a day (a settings change on dev, no cost; ask first). |
+| C. Keep the backend awake on the Free plan with outbound traffic (e.g. a held database connection) | Like A | $0 on Railway | Not recommended: keeps the Neon compute awake 24/7 and uses up its free compute hours, and works against the plan's intent. |
+| D. Merge frontend and backend into one service | No private-network hop | $0 | Not possible: the lecturer requires separate frontend and backend. |
+
+Also check before the pilot: the Free plan allows 3 services per project and 1 bucket. With `frontend`, `backend` and `sola-photos` in both `dev` and `production`, confirm how Railway counts services across environments.
