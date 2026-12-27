@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { askStylist, chooseOutfit } from "@/app/(app)/stylist/actions";
 import { Icon } from "@/components/ui/Icon";
 import { greetingFor, OCCASIONS, stylistReply } from "@/lib/stylist/copy";
+import { isNearBottom, onNewMessage } from "@/lib/stylist/scroll";
 import { weatherLine } from "@/lib/stylist/weather";
 import type { DayWeather, Outfit, StylistStatus } from "@/lib/stylist/types";
 import { LocationPicker } from "./LocationPicker";
@@ -31,6 +32,11 @@ type Props = {
  * AI Stylist (Stitch `sola_ai_stylist_homepage_simplified` + `outfit_recommendations_simplified`).
  * Students write naturally; the chips are shortcuts. Before onboarding is finished it's a
  * preview with a Continue setup prompt. Outfits only ever use the student's own pieces.
+ *
+ * Layout (like ChatGPT): while this page is on screen it adds `chat-layout` to <html>
+ * (globals.css), so the page is exactly one screen tall. Only the conversation scrolls;
+ * the message box stays below it, above the mobile tab bar and the keyboard, and can't
+ * cover an outfit card because it's outside the scrolling area.
  */
 export function StylistChat({ name, onboardingDone, setupHref, status }: Props) {
   // Time of day comes from the student's own clock; the server render says "Hello".
@@ -44,6 +50,45 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
   const inputId = useId();
   const nextId = useRef(0);
   const today = useSyncExternalStore(noSubscription, () => new Date().toISOString().slice(0, 10), () => "");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [atEnd, setAtEnd] = useState(true);
+  const [unseen, setUnseen] = useState(false);
+  const typingEnd = useRef<number | undefined>(undefined);
+
+  // One-screen chat layout while this page is shown (removed again when she leaves). The
+  // height follows the visual viewport, so the box stays above the on-screen keyboard.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const vv = window.visualViewport;
+    const fit = () => {
+      if (vv && vv.scale <= 1.01) root.style.setProperty("--chat-viewport", `${Math.round(vv.height)}px`);
+    };
+    root.classList.add("chat-layout");
+    fit();
+    vv?.addEventListener("resize", fit);
+    return () => {
+      window.clearTimeout(typingEnd.current);
+      vv?.removeEventListener("resize", fit);
+      root.classList.remove("chat-layout", "chat-typing");
+      root.style.removeProperty("--chat-viewport");
+    };
+  }, []);
+
+  const motion = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  const scrollToEnd = () => {
+    const el = scrollRef.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: motion() });
+    setUnseen(false);
+  };
+  const afterPaint = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
+  function onScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = isNearBottom(el);
+    setAtEnd(near);
+    if (near) setUnseen(false);
+  }
 
   const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -59,9 +104,12 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
     }
     const pendingId = nextId.current++;
     setMessages((m) => [...m, studentMsg, { id: pendingId, from: "sola", kind: "pending" }]);
+    afterPaint(scrollToEnd); // her own message: always follow it
     setBusy(true);
     const res = await askStylist(text);
     setBusy(false);
+    const el = scrollRef.current;
+    const follow = onNewMessage("sola", el ? isNearBottom(el) : true);
     if ("requestsLeft" in res && typeof res.requestsLeft === "number") setLeft(res.requestsLeft);
     const reply: Message =
       res.kind === "outfits"
@@ -70,6 +118,15 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
           ? { id: pendingId, from: "sola", kind: "text", text: res.message, link: { href: "/wardrobe", label: "Go to My Wardrobe" } }
           : { id: pendingId, from: "sola", kind: "text", text: res.message };
     setMessages((m) => m.map((x) => (x.id === pendingId ? reply : x)));
+    // Following along: bring the start of the reply into view. Reading older messages:
+    // don't move her, show the "New reply" button instead.
+    if (follow === "stay") setUnseen(true);
+    else
+      afterPaint(() => {
+        const box = scrollRef.current;
+        const node = box?.querySelector<HTMLElement>(`[data-message="${pendingId}"]`);
+        if (box && node) box.scrollTo({ top: Math.max(0, node.offsetTop - 16), behavior: motion() });
+      });
   }
 
   async function select(requestId: string, outfitId: string) {
@@ -78,49 +135,61 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100svh-13rem)] w-full max-w-5xl flex-col justify-between px-margin-mobile py-space-xl lg:px-margin">
-      <header className="mb-space-xl flex flex-col items-center space-y-space-md text-center">
-        <p className="label-caps inline-flex items-center gap-2 rounded-full border border-blush bg-blush-wash px-3 py-1 tracking-[0.2em] text-on-surface-variant">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blush-deep" />
-          AI Stylist
-        </p>
-        <h1 className="max-w-2xl font-serif text-headline-lg-mobile tracking-tight md:text-headline-lg">
-          {greeting}
-          {name ? `, ${name}` : ""}. What are we dressing for today?
-        </h1>
-        <div className="flex flex-wrap items-center justify-center gap-space-sm pt-space-xs">
-          {OCCASIONS.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              onClick={() => {
-                setDraft(o.prompt);
-                inputRef.current?.focus();
-              }}
-              className="group flex items-center gap-2 rounded-full border border-blush bg-surface-container-lowest px-space-md py-2.5 text-label-md text-on-surface shadow-sm transition-colors duration-300 hover:border-blush-deep hover:bg-blush-wash"
-            >
-              {o.label}
-              <Icon name="north_east" size={16} className="text-blush-deep transition-transform group-hover:translate-x-0.5" />
-            </button>
-          ))}
-        </div>
-        {onboardingDone && status && (
-          <div className="w-full space-y-2 pt-space-xs">
-            <LocationPicker initial={status.location} />
-            {!status.available && (
-              <p className="text-body-sm text-on-surface-variant">
-                <Icon name="info" size={14} className="mr-1 align-[-2px]" />
-                SOLA&apos;s stylist isn&apos;t switched on yet. Your wardrobe and style are saved and ready for when it is.
+    <div data-chat-page className="flex min-h-[calc(100svh-13rem)] flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scrollRef} onScroll={onScroll} data-chat-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col px-margin-mobile pt-space-xl pb-space-lg lg:px-margin">
+            <header className="mb-space-xl flex flex-col items-center space-y-space-md text-center">
+              <p className="label-caps inline-flex items-center gap-2 rounded-full border border-blush bg-blush-wash px-3 py-1 tracking-[0.2em] text-on-surface-variant">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blush-deep" />
+                AI Stylist
               </p>
-            )}
+              <h1 className="max-w-2xl font-serif text-headline-lg-mobile tracking-tight md:text-headline-lg">
+                {greeting}
+                {name ? `, ${name}` : ""}. What are we dressing for today?
+              </h1>
+              <div className="flex flex-wrap items-center justify-center gap-space-sm pt-space-xs">
+                {OCCASIONS.map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    onClick={() => {
+                      setDraft(o.prompt);
+                      inputRef.current?.focus();
+                    }}
+                    className="group flex items-center gap-2 rounded-full border border-blush bg-surface-container-lowest px-space-md py-2.5 text-label-md text-on-surface shadow-sm transition-colors duration-300 hover:border-blush-deep hover:bg-blush-wash"
+                  >
+                    {o.label}
+                    <Icon name="north_east" size={16} className="text-blush-deep transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                ))}
+              </div>
+              {onboardingDone && status && (
+                <div className="w-full space-y-2 pt-space-xs">
+                  <LocationPicker initial={status.location} />
+                  {!status.available && (
+                    <p className="text-body-sm text-on-surface-variant">
+                      <Icon name="info" size={14} className="mr-1 align-[-2px]" />
+                      SOLA&apos;s stylist isn&apos;t switched on yet. Your wardrobe and style are saved and ready for when it is.
+                    </p>
+                  )}
+                  {status.available && (
+                    <p className="mx-auto max-w-2xl text-[0.75rem] text-on-surface-variant">
+                      To create outfits, SOLA sends your message, your wardrobe&apos;s names, types and colors (not your photos), your
+                      style answers and summary, and your city and its weather to Anthropic, our AI provider (Claude).{" "}
+                      <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                        Anthropic&apos;s privacy policy
+                      </a>
+                    </p>
+                  )}
           </div>
         )}
       </header>
 
-      <div aria-live="polite" className="mb-space-xl flex flex-1 flex-col justify-end space-y-space-lg">
+      <div aria-live="polite" className="flex flex-1 flex-col justify-end space-y-space-lg">
         {messages.map((m) =>
           m.from === "student" ? (
-            <div key={m.id} className="flex flex-col items-end pl-12 sm:pl-24">
+            <div key={m.id} data-message={m.id} className="flex flex-col items-end pl-12 sm:pl-24">
               <div className="mb-1.5 flex items-center gap-2 pr-2">
                 <span className="label-caps tracking-widest text-on-surface-variant">{name ?? "You"}</span>
                 <span className="text-body-sm text-outline">{m.time}</span>
@@ -130,7 +199,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
               </div>
             </div>
           ) : (
-            <div key={m.id} className="flex flex-col items-start">
+            <div key={m.id} data-message={m.id} className="flex flex-col items-start">
               <div className="mb-1.5 flex items-center gap-2.5 pl-2">
                 <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full bg-primary">
                   <span className="h-1.5 w-1.5 rounded-full bg-surface-bright" />
@@ -188,43 +257,75 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
           ),
         )}
       </div>
+          </div>
+        </div>
+        {/* Soft fade where the conversation meets the message box */}
+        <div aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 left-0 h-6 bg-gradient-to-t from-background to-transparent" />
+        {messages.length > 0 && !atEnd && (
+          <button
+            type="button"
+            onClick={scrollToEnd}
+            onPointerDown={(e) => e.preventDefault()} // keeps the keyboard (and the layout) as it is
+            aria-label={unseen ? "New reply: scroll to the latest message" : "Scroll to the latest message"}
+            className="label-caps absolute bottom-4 left-1/2 z-10 inline-flex h-10 -translate-x-1/2 items-center gap-1.5 rounded-full border border-blush bg-surface-bright/95 px-4 text-on-surface shadow-md backdrop-blur-sm transition-colors hover:bg-blush-wash"
+          >
+            <Icon name="arrow_downward" size={16} className="text-blush-deep" />
+            {unseen && "New reply"}
+          </button>
+        )}
+      </div>
 
-      <form onSubmit={send} className="flex items-end gap-3 rounded-2xl bg-surface-container-lowest p-2 pl-5 shadow-[0_24px_48px_-12px_rgba(31,30,29,0.10)]">
-        <label htmlFor={inputId} className="sr-only">
-          Describe your day, mood, or occasion
-        </label>
-        <textarea
-          ref={inputRef}
-          id={inputId}
-          rows={1}
-          maxLength={500}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) void send(e);
-          }}
-          placeholder="Describe your day, mood, or occasion…"
-          className="max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body-md outline-none placeholder:text-outline"
-        />
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={!draft.trim() || busy}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary transition-opacity disabled:opacity-40"
-        >
-          <Icon name="arrow_upward" size={20} />
-        </button>
-      </form>
-      {onboardingDone && left !== null && <p className="mt-2 text-center text-[0.75rem] text-on-surface-variant">{left} outfit requests left today</p>}
-      {onboardingDone && status?.available && (
-        <p className="mx-auto mt-2 max-w-2xl text-center text-[0.75rem] text-on-surface-variant">
-          To create outfits, SOLA sends your message, your wardrobe&apos;s names, types and colors (not your photos), your style
-          answers and summary, and your city and its weather to Anthropic, our AI provider (Claude).{" "}
-          <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-            Anthropic&apos;s privacy policy
-          </a>
-        </p>
-      )}
+      <div data-chat-composer className="shrink-0 bg-background px-margin-mobile pt-2 pb-3 lg:px-margin">
+        <div className="mx-auto w-full max-w-5xl">
+          <form onSubmit={send} className="flex items-end gap-3 rounded-2xl bg-surface-container-lowest p-2 pl-5 shadow-[0_24px_48px_-12px_rgba(31,30,29,0.10)]">
+            <label htmlFor={inputId} className="sr-only">
+              Describe your day, mood, or occasion
+            </label>
+            <textarea
+              ref={inputRef}
+              id={inputId}
+              rows={1}
+              maxLength={500}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={() => {
+                // Phones: hide the tab bar while typing, so the box sits right above the keyboard.
+                window.clearTimeout(typingEnd.current);
+                if (window.matchMedia("(max-width: 767px)").matches) document.documentElement.classList.add("chat-typing");
+              }}
+              onBlur={() => {
+                // A moment later, so a tap that moved focus lands before the tab bar returns.
+                typingEnd.current = window.setTimeout(() => document.documentElement.classList.remove("chat-typing"), 200);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) void send(e);
+              }}
+              placeholder="Describe your day, mood, or occasion…"
+              className="max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-body-md outline-none placeholder:text-outline"
+            />
+            <button
+              type="submit"
+              aria-label="Send"
+              onPointerDown={(e) => e.preventDefault()} // keeps the keyboard open: no layout jump on tap
+              disabled={!draft.trim() || busy}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary transition-opacity disabled:opacity-40"
+            >
+              <Icon name="arrow_upward" size={20} />
+            </button>
+          </form>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-2 text-center text-[0.75rem] text-on-surface-variant">
+            {onboardingDone && left !== null && (
+              <>
+                <span>{left} outfit requests left today</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <Link href="/accessibility" className="underline underline-offset-[3px] hover:text-blush-deep">
+              Accessibility statement
+            </Link>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
