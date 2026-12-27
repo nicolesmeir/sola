@@ -22,9 +22,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 const COLORS = ["#c8a27a", "#36393b", "#f3ede2", "#e8b4b8", "#7a8b6f", "#1f2a44", "#d9c2a7", "#a24951", "#ffffff"];
+/** n distinct plain-colour "looks" (more than COLORS: generated shades). */
+const shade = (i: number) => COLORS[i] ?? `#${(0x203040 + i * 0x0a0b0c).toString(16).slice(-6)}`;
 async function looks(n: number) {
   return Promise.all(
-    COLORS.slice(0, n).map(async (background, i) => ({
+    Array.from({ length: n }, (_, i) => shade(i)).map(async (background, i) => ({
       name: `look-${i + 1}.jpg`,
       mimeType: "image/jpeg",
       buffer: await sharp({ create: { width: 900, height: 1200, channels: 3, background } }).jpeg().toBuffer(),
@@ -52,7 +54,7 @@ const fileInput = (page: Page) => page.locator("#inspiration-files");
 
 test("upload looks → analyze (fake AI) → style summary → continue to the wardrobe step", async ({ page }) => {
   await toInspirationStep(page);
-  await expect(page.getByText(/sends your inspiration photos and style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends the looks you chose for the analysis and your style answers to Anthropic/)).toBeVisible();
   const analyze = page.getByRole("button", { name: "Analyze my style" });
   await expect(analyze).toBeDisabled();
 
@@ -73,10 +75,11 @@ test("upload looks → analyze (fake AI) → style summary → continue to the w
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
 });
 
-test("removing a look clears the summary; at most 8 looks", async ({ page }) => {
+test("removing a look clears the summary; up to 15 looks, of which the student chooses 8 for analysis", async ({ page }) => {
   await toInspirationStep(page);
   await fileInput(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(3);
+  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
   await page.getByRole("button", { name: "Analyze my style" }).click();
   await expect(page.getByText("Analysis complete")).toBeVisible();
 
@@ -86,10 +89,32 @@ test("removing a look clears the summary; at most 8 looks", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Analyze my style" })).toBeDisabled();
   await expect(page.getByText("Add at least 3 looks to analyze your style.")).toBeVisible();
 
-  await fileInput(page).setInputFiles(await looks(7));
-  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8);
-  await expect(page.locator("main").getByRole("alert")).toHaveText("Only 8 looks fit, so 1 photo was left out.");
+  // The gallery holds 15; the first 8 are chosen for analysis automatically.
+  await fileInput(page).setInputFiles(await looks(14));
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(15, { timeout: 90_000 });
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Only 15 looks fit, so 1 photo was left out.");
   await expect(fileInput(page)).toBeDisabled();
+  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Look \d+ is in the analysis/ })).toHaveCount(8);
+  await expect(page.getByRole("button", { name: /the analysis is full, deselect a look first$/ })).toHaveCount(7);
+  for (const full of await page.getByRole("button", { name: /the analysis is full, deselect a look first$/ }).all()) await expect(full).toBeDisabled();
+
+  // Swap one look: take look 1 out, then add look 12.
+  await page.getByRole("button", { name: "Look 1 is in the analysis. Remove it from the analysis" }).click();
+  await expect(page.getByText("7 looks selected · Choose 3–8 for analysis.")).toBeVisible();
+  const add12 = page.getByRole("button", { name: "Add look 12 to the analysis" });
+  await expect(add12).toBeEnabled(); // the first change is saved
+  await add12.click();
+  const in12 = page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" });
+  await expect(in12).toHaveAttribute("aria-pressed", "true");
+  await expect(in12).toBeEnabled(); // saved
+  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
+
+  // Saved: the same choice after a reload.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Look 1: the analysis is full, deselect a look first" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Analyze my style" })).toBeEnabled();
 });
 
 test("the inspiration step has no WCAG 2.0 A/AA violations", async ({ page }) => {

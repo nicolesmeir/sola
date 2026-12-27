@@ -12,6 +12,25 @@ export const COLORS = [
 ] as const;
 export type Color = (typeof COLORS)[number];
 
+/**
+ * Pieces that always belong under "accessory" (the ACCESSORY tab): watches, bracelets, rings,
+ * necklaces and chains, and hats and caps. Matched on the last word of a piece's name only,
+ * so "Cap-sleeve blouse" stays a top and "Chain-strap shoulder bag" stays a bag.
+ */
+export const ACCESSORY_NOUNS = new Set([
+  "watch", "watches", "smartwatch", "smartwatches",
+  "bracelet", "bracelets", "bangle", "bangles",
+  "ring", "rings",
+  "necklace", "necklaces", "chain", "chains", "pendant", "pendants", "choker", "chokers",
+  "hat", "hats", "cap", "caps", "beanie", "beanies", "beret", "berets",
+]);
+
+/** True when the name's last word (e.g. "Gold chain necklace", "Black baseball cap") is an accessory noun. */
+export function isAccessoryName(name: string): boolean {
+  const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
+  return words.length > 0 && ACCESSORY_NOUNS.has(words[words.length - 1]);
+}
+
 /** Wardrobe setup: 5 typed pieces to continue, 10 encouraged (pilot metric). */
 export const MIN_WARDROBE_ITEMS = 5;
 export const GOAL_WARDROBE_ITEMS = 10;

@@ -1,25 +1,28 @@
 /**
- * Photo storage. Deployed: a private Railway Bucket (S3 API), shown to the student through
- * short-lived presigned links. Local development and tests: an in-memory store, which
- * deployed environments refuse (see assertFakesAllowed).
+ * Photo storage. Deployed: a private Railway Bucket (S3 API). Local development and tests:
+ * an in-memory store, which deployed environments refuse (see assertFakesAllowed).
+ *
+ * Browsers never talk to the bucket: photos are shown through SOLA's own address
+ * (`/photos/<key>` on the frontend → `GET /api/photos/<key>` here, session and ownership
+ * checked). User decision 2026-12-27, after a campus network's DNS filter blocked the
+ * bucket's storage domain and every photo broke while the site itself loaded.
  *
  * Keys are always `{inspiration|wardrobe}/{userId}/{uuid}.jpg`, made here from the session's
  * user id. Never accept a key from a client without isOwnPhotoKey().
  */
 import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export interface PhotoStorage {
   put(key: string, jpeg: Buffer): Promise<void>;
   get(key: string): Promise<Buffer>;
   delete(key: string): Promise<void>;
-  /** A link the student's browser can load for a few minutes. */
+  /** Where the student's browser loads the photo: SOLA's own address, never the bucket. */
   displayUrl(key: string): Promise<string>;
 }
 
-/** How long a photo link works. Pages fetch fresh links on every load. */
-export const DISPLAY_URL_SECONDS = 10 * 60;
+/** The same-origin path a photo is shown at (served by the frontend's /photos route). */
+export const photoPath = (key: string) => `/photos/${key}`;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 export type PhotoKind = "inspiration" | "wardrobe";
@@ -68,13 +71,13 @@ export function createBucketStorage(cfg: BucketConfig): PhotoStorage {
     async delete(key) {
       await s3.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
     },
-    displayUrl(key) {
-      return getSignedUrl(s3, new GetObjectCommand({ Bucket: cfg.bucket, Key: key }), { expiresIn: DISPLAY_URL_SECONDS });
+    async displayUrl(key) {
+      return photoPath(key);
     },
   };
 }
 
-/** Local/test only: photos live in memory and are shown as data: URLs. */
+/** Local/test only: photos live in memory (shown through the same /photos route as deployed). */
 export function createMemoryStorage(): PhotoStorage & { keys(): string[] } {
   const files = new Map<string, Buffer>();
   return {
@@ -90,8 +93,7 @@ export function createMemoryStorage(): PhotoStorage & { keys(): string[] } {
       files.delete(key);
     },
     async displayUrl(key) {
-      const f = files.get(key);
-      return f ? `data:image/jpeg;base64,${f.toString("base64")}` : "";
+      return photoPath(key);
     },
     keys: () => [...files.keys()],
   };

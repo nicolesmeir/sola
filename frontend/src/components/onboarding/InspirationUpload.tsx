@@ -2,18 +2,22 @@
 
 import { useActionState, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { analyzeStyle, completeInspiration, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
+import { analyzeStyle, chooseForAnalysis, completeInspiration, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
+import { AnalysisChip } from "@/components/inspiration/AnalysisChip";
 import { skipAnalysis } from "@/app/onboarding/wardrobe/actions";
 import { shrinkPhoto } from "@/lib/inspiration/shrink";
 import { takeFiles } from "@/lib/inspiration/resize";
+import { selectionStatus, toggleLook } from "@/lib/inspiration/selection";
 import type { InspirationView, StyleSummary } from "@/lib/types";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
 /** Onboarding step 2 — Stitch `fashion_inspiration_upload_simplified`, without the filler. */
 export function InspirationUpload({ initial }: { initial: InspirationView }) {
-  const { min, max } = initial.limits;
+  const { min, max, analyze: maxAnalyzed } = initial.limits;
   const [photos, setPhotos] = useState(initial.photos);
+  const [selected, setSelected] = useState(initial.selected);
+  const [choosing, setChoosing] = useState(false); // one selection save at a time
   const [summary, setSummary] = useState<StyleSummary | null>(initial.summary);
   const [left, setLeft] = useState(initial.analysesLeft);
   const [status, setStatus] = useState<string | null>(null);
@@ -43,7 +47,10 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
       if ("error" in res) failed = res.error;
       else {
         setPhotos((p) => [...p, res.photo]);
-        setSummary(null); // new photos need a new analysis
+        if (res.selected) {
+          setSelected((s) => [...s, res.photo.key]);
+          setSummary(null); // a newly chosen look needs a new analysis
+        }
       }
     }
     setUploading(false);
@@ -57,7 +64,24 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
     const res = await removeInspiration(key);
     if ("error" in res) return setError(res.error);
     setPhotos((p) => p.filter((x) => x.key !== key));
-    setSummary(null);
+    if (selected.includes(key)) setSummary(null);
+    setSelected((s) => s.filter((k) => k !== key));
+  }
+
+  async function toggle(key: string) {
+    setError(null);
+    const next = toggleLook(selected, key, photos.map((p) => p.key), maxAnalyzed);
+    if (!next) return;
+    const before = selected;
+    setSelected(next); // instant; put back if the backend says no
+    setChoosing(true);
+    const res = await chooseForAnalysis(next).finally(() => setChoosing(false));
+    if ("error" in res) {
+      setSelected(before);
+      return setError(res.error);
+    }
+    setSelected(res.selected);
+    if (!res.upToDate) setSummary(null);
   }
 
   function analyze() {
@@ -80,7 +104,8 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
         </p>
         <h1 className="mt-4 font-serif text-headline-lg-mobile md:text-headline-lg">Show SOLA Your Style</h1>
         <p className="mt-3 text-body-md font-light text-on-surface-variant">
-          Upload {min} to {max} moodboard images or street-style looks that inspire you.
+          Upload {min} to {max} moodboard images or street-style looks that inspire you. SOLA analyzes up to {maxAnalyzed} of
+          them, and you choose which.
         </p>
       </header>
 
@@ -140,9 +165,12 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
       {photos.length > 0 && (
         <section aria-labelledby="looks-title" className="mt-space-lg">
           <div className="flex items-center justify-between">
-            <h2 id="looks-title" className="label-caps text-on-surface">
-              Uploaded inspiration ({photos.length} {photos.length === 1 ? "look" : "looks"})
-            </h2>
+            <div>
+              <h2 id="looks-title" className="label-caps text-on-surface">
+                Uploaded inspiration ({photos.length} {photos.length === 1 ? "look" : "looks"})
+              </h2>
+              <p className="mt-1 text-body-sm text-on-surface-variant">{selectionStatus(selected.length, photos.length, { min, analyze: maxAnalyzed })}</p>
+            </div>
             {summary && (
               <p className="label-caps flex items-center gap-1.5 text-blush-ink">
                 <Icon name="check_circle" size={14} /> Analysis complete
@@ -152,12 +180,23 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
           <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 md:gap-5">
             {photos.map((p, i) => (
               <li key={p.key} className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm">
-                {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.url} alt={`Inspiration look ${i + 1}`} className="h-full w-full object-cover" />
-                <span className="label-caps absolute bottom-2 left-2 rounded-md bg-surface-bright/90 px-2 py-1 text-on-surface">
+                <img
+                  src={p.url}
+                  alt={`Inspiration look ${i + 1}`}
+                  className={`h-full w-full object-cover transition-opacity ${selected.includes(p.key) ? "" : "opacity-55"}`}
+                />
+                <span className="label-caps absolute top-2 left-2 rounded-md bg-surface-bright/90 px-2 py-1 text-on-surface">
                   {String(i + 1).padStart(2, "0")}
                 </span>
+                <AnalysisChip
+                  n={i + 1}
+                  chosen={selected.includes(p.key)}
+                  full={selected.length >= maxAnalyzed}
+                  busy={busy || choosing}
+                  onToggle={() => void toggle(p.key)}
+                />
                 <button
                   type="button"
                   onClick={() => void remove(p.key)}
@@ -189,7 +228,7 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
           <button
             type="button"
             onClick={analyze}
-            disabled={busy || photos.length < min || !available}
+            disabled={busy || choosing || selected.length < min || !available}
             className="label-caps inline-flex h-12 items-center gap-2 rounded-full bg-primary-container px-7 text-white transition-colors hover:bg-[#363432] disabled:opacity-50"
           >
             <Icon name="auto_awesome" size={16} />
@@ -200,11 +239,13 @@ export function InspirationUpload({ initial }: { initial: InspirationView }) {
               ? "Style analysis isn't switched on yet."
               : photos.length < min
                 ? `Add at least ${min} looks to analyze your style.`
-                : `${left} ${left === 1 ? "analysis" : "analyses"} left today`}
+                : selected.length < min
+                  ? `Choose at least ${min} looks for the analysis.`
+                  : `${left} ${left === 1 ? "analysis" : "analyses"} left today`}
           </p>
           <p className="max-w-xl text-body-sm text-on-surface-variant">
-            To create your style summary, SOLA sends your inspiration photos and style answers to Anthropic, our AI
-            provider (Claude).{" "}
+            To create your style summary, SOLA sends the looks you chose for the analysis and your style answers to
+            Anthropic, our AI provider (Claude).{" "}
             <a href={ANTHROPIC_PRIVACY} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-blush-ink">
               Anthropic&apos;s privacy policy
             </a>
