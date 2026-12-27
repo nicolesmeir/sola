@@ -8,10 +8,10 @@
  * without them. Update `lastUpdated` whenever the statement changes.
  */
 export const ACCESSIBILITY_STATEMENT = {
-  lastUpdated: "2026-12-24",
+  lastUpdated: "2026-12-27",
   coordinator: {
     name: "Aseel Odeh",
-    email: "aseelodeh2004@gmail.com",
+    email: "solaoutfits@gmail.com",
     phone: "", // optional
   },
 };
