@@ -8,7 +8,7 @@ How SOLA's parts connect, what runs where, and which way the data moves. For the
 flowchart LR
   student(["Student's browser<br/>phone or laptop"])
 
-  subgraph railway["Railway project: sola (one per environment: dev, production)"]
+  subgraph railway["Railway project sola, one per environment: dev and production"]
     direction TB
     fe["frontend<br/>Next.js 16<br/>public HTTPS domain"]
     be["backend<br/>Hono API + Better Auth<br/>no public domain"]
@@ -22,13 +22,13 @@ flowchart LR
   claude["Anthropic Claude<br/>Opus 5.5 · Haiku 5.5"]
   meteo["Open-Meteo<br/>forecast + city search"]
 
-  student -- "HTTPS pages + Server Actions<br/>__Secure- session cookie" --> fe
-  fe -- "private network only<br/>(backend.railway.internal)" --> be
-  be -- "SQL as restricted role sola_app" --> db
-  be -- "upload / re-encode photos<br/>(EXIF + GPS removed)" --> bucket
-  student -. "10-minute presigned links<br/>to her own photos only" .-> bucket
-  be -- "style analysis, tagging,<br/>outfits (daily limits)" --> claude
-  be -- "city coordinates only" --> meteo
+  student -->|"HTTPS pages + Server Actions<br/>__Secure- session cookie"| fe
+  fe -->|"private network only<br/>backend.railway.internal"| be
+  be -->|"SQL as restricted role sola_app"| db
+  be -->|"upload and re-encode photos<br/>EXIF and GPS removed"| bucket
+  student -.->|"10-minute presigned links<br/>to her own photos only"| bucket
+  be -->|"style analysis, tagging,<br/>outfits, with daily limits"| claude
+  be -->|"city coordinates only"| meteo
 ```
 
 **The browser never talks to the backend.** It only talks to the frontend. The frontend's server code calls the backend over Railway's private network, forwarding only the session cookie, the page's Origin and the visitor's IP. The backend has no public address, so nobody on the internet can reach the API directly.
@@ -48,9 +48,14 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  dev_branch["git branch dev"] -- "Railway auto-deploy" --> dev_env["Railway env dev<br/>+ Neon branch dev"]
-  main_branch["git branch main"] -- "Railway auto-deploy<br/>(at release)" --> prod_env["Railway env production<br/>+ Neon branch production"]
-  dev_env -- "deploy succeeded" --> smoke["GitHub Actions:<br/>smoke checks on the live site"]
+  dev_branch["git branch dev"]
+  main_branch["git branch main"]
+  dev_env["Railway env dev<br/>+ Neon branch dev"]
+  prod_env["Railway env production<br/>+ Neon branch production"]
+  smoke["GitHub Actions<br/>smoke checks on the live site"]
+  dev_branch -->|"Railway auto-deploy"| dev_env
+  main_branch -->|"Railway auto-deploy at release"| prod_env
+  dev_env -->|"deploy succeeded"| smoke
 ```
 
 - Every change reaches `dev` and `main` only through pull requests, which CI checks first (lint, types, unit, build, E2E, security, CodeQL).
