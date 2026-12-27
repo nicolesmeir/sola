@@ -11,6 +11,7 @@
 import { Hono, type Context } from "hono";
 import type { StyleAnalyzer } from "../ai/style-analyzer.js";
 import { StyleAnalysisUnavailable } from "../ai/style-analyzer.js";
+import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import {
   acquireAnalysisLock,
   aiCallsToday,
@@ -25,11 +26,13 @@ import {
   getStyleState,
   removeInspirationPhoto,
   saveStyleSummary,
+  setAnalysisSelection,
   type StyleState,
 } from "../db/repos/inspiration.js";
 import { advanceOnboarding, getProfile } from "../db/repos/profiles.js";
 import { ONBOARDING_ORDER } from "../domain/onboarding.js";
 import {
+  MAX_ANALYZED_PHOTOS,
   MAX_INSPIRATION_PHOTOS,
   MIN_INSPIRATION_PHOTOS,
   styleInputHash,
@@ -52,13 +55,15 @@ export type InspirationDeps = {
 type Env = { Variables: { user: { id: string; name: string; email: string } } };
 
 export const COPY = {
-  tooFew: `Add at least ${MIN_INSPIRATION_PHOTOS} looks so SOLA can see your style.`,
+  tooFew: `Choose at least ${MIN_INSPIRATION_PHOTOS} looks for the analysis so SOLA can see your style.`,
+  badSelection: `Choose up to ${MAX_ANALYZED_PHOTOS} of your own looks for the analysis.`,
   full: `You can add up to ${MAX_INSPIRATION_PHOTOS} looks. Remove one to add another.`,
   userLimit: `You've used today's ${USER_DAILY_ANALYSES} style analyses. Please try again tomorrow.`,
   globalLimit: "SOLA has reached today's style analysis limit. Please try again tomorrow.",
   running: "Your style analysis is already running.",
   off: "Style analysis isn't switched on yet. Please try again later.",
   unavailable: "SOLA couldn't analyze your looks right now. Please try again in a moment.",
+  budget: "SOLA's AI budget for this pilot has been used up, so style analysis is paused. Your looks and preferences are saved.",
   refused: "SOLA couldn't analyze these photos. Please try different outfit photos.",
   analyzeFirst: "Analyze your looks first, or continue without analysis for now.",
   wrongStep: "Finish the style questionnaire first.",
@@ -74,7 +79,8 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
     return !!profile && ONBOARDING_ORDER.indexOf(profile.onboardingStep) >= ONBOARDING_ORDER.indexOf("inspiration");
   }
 
-  const isCurrent = (s: StyleState) => !!s.summary && s.summaryHash === styleInputHash(s.photos, s.questionnaire);
+  // The analysis depends on the chosen looks (not the whole gallery) and the answers.
+  const isCurrent = (s: StyleState) => !!s.summary && s.summaryHash === styleInputHash(s.selected, s.questionnaire);
   const analysesLeft = async (userId: string) => Math.max(0, USER_DAILY_ANALYSES - (await aiCallsToday(db, userId, usage)));
 
   async function view(c: Context<Env>, s: StyleState) {
@@ -86,8 +92,10 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
       summary: isCurrent(s) ? s.summary : null,
       /** My Style: the latest saved analysis, even when photos or answers changed since. */
       latest: s.summary ? { summary: s.summary, upToDate: isCurrent(s), analyzedAt: s.summaryAt } : null,
+      /** Keys of the looks chosen for the analysis (gallery order). */
+      selected: s.selected,
       analysesLeft: await analysesLeft(userId),
-      limits: { min: MIN_INSPIRATION_PHOTOS, max: MAX_INSPIRATION_PHOTOS },
+      limits: { min: MIN_INSPIRATION_PHOTOS, max: MAX_INSPIRATION_PHOTOS, analyze: MAX_ANALYZED_PHOTOS },
       /** false when no API key is configured: the page says so honestly. */
       analysisAvailable: analyzer !== null,
     };
@@ -125,11 +133,26 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
 
     const key = newInspirationKey(userId);
     await storage.put(key, jpeg);
-    if (!(await addInspirationPhoto(db, userId, key, MAX_INSPIRATION_PHOTOS))) {
+    if (!(await addInspirationPhoto(db, userId, key, MAX_INSPIRATION_PHOTOS, MAX_ANALYZED_PHOTOS))) {
       await storage.delete(key).catch(() => {}); // lost a race for the last slot
       return c.json({ error: COPY.full }, 409);
     }
-    return c.json({ key, url: await storage.displayUrl(key) }, 201);
+    const after = await getStyleState(db, userId);
+    return c.json({ key, url: await storage.displayUrl(key), selected: after?.selected.includes(key) ?? false }, 201);
+  });
+
+  /** Choose which looks (up to 8) the AI analyzes. Body: { keys: string[] }. */
+  app.put("/api/inspiration/selection", async (c) => {
+    const userId = c.get("user").id;
+    const body = (await c.req.json().catch(() => null)) as { keys?: unknown } | null;
+    const keys = body?.keys;
+    const valid =
+      Array.isArray(keys) && keys.length <= MAX_ANALYZED_PHOTOS && keys.every((k) => isOwnInspirationKey(userId, k));
+    if (!valid || !(await setAnalysisSelection(db, userId, keys as string[], MAX_ANALYZED_PHOTOS))) {
+      return c.json({ error: COPY.badSelection }, 400);
+    }
+    const s = await getStyleState(db, userId);
+    return c.json({ selected: s?.selected ?? [], upToDate: s ? isCurrent(s) : false });
   });
 
   app.delete("/api/inspiration", async (c) => {
@@ -149,7 +172,7 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
     if (!(await reachedInspiration(userId))) return c.json({ error: COPY.wrongStep }, 409);
     const s = await getStyleState(db, userId);
     if (!s) return c.json({ error: "Profile not found" }, 404);
-    if (s.photos.length < MIN_INSPIRATION_PHOTOS) return c.json({ error: COPY.tooFew }, 400);
+    if (s.selected.length < MIN_INSPIRATION_PHOTOS) return c.json({ error: COPY.tooFew }, 400);
 
     // 1. Nothing changed since the last analysis: reuse it. No Claude call, no slot used.
     if (isCurrent(s)) return c.json({ summary: s.summary, reused: true, analysesLeft: await analysesLeft(userId) });
@@ -167,11 +190,13 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
 
       let result;
       try {
-        const images = await Promise.all(s.photos.map(async (key) => forAnalysis(await storage.get(key))));
+        // Only the chosen looks (3–8) are sent to Claude.
+        const images = await Promise.all(s.selected.map(async (key) => forAnalysis(await storage.get(key))));
         result = await analyzer.analyze({ images, answers: s.questionnaire });
       } catch (err) {
         // 4. No answer came back (nothing billed): the student keeps her analysis for today.
         await refundAiCall(db, userId, slot.day, usage);
+        if (err instanceof AiBudgetExhausted) return c.json({ error: COPY.budget, analysesLeft: await analysesLeft(userId) }, 503);
         if (!(err instanceof StyleAnalysisUnavailable)) console.error(`[ai] style analysis failed: ${safeErrorSummary(err)}`);
         return c.json({ error: COPY.unavailable, analysesLeft: await analysesLeft(userId) }, 503);
       }
@@ -185,7 +210,7 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
         console.error(`[ai] style analysis unusable: ${result.reason}`);
         return c.json({ error: COPY.unavailable, analysesLeft: await analysesLeft(userId) }, 502);
       }
-      await saveStyleSummary(db, userId, result.summary, styleInputHash(s.photos, s.questionnaire));
+      await saveStyleSummary(db, userId, result.summary, styleInputHash(s.selected, s.questionnaire));
       return c.json({ summary: result.summary, reused: false, analysesLeft: await analysesLeft(userId) });
     } finally {
       await releaseAnalysisLock(db, userId, lock).catch((err) =>

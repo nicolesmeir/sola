@@ -65,7 +65,7 @@ test("skipped analysis → empty state → add looks → analyze → aesthetic, 
   await files(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
   await expect(page.getByText("2 analyses left today")).toBeVisible();
-  await expect(page.getByText(/sends your inspiration photos and style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends the looks you chose for the analysis and your style answers to Anthropic/)).toBeVisible();
   await analyze.click();
 
   const analysis = page.locator("section", { has: page.locator("#analysis-title") });
@@ -157,6 +157,43 @@ test("edit style preferences without repeating onboarding; still saved after log
   await page.waitForURL(/\/(stylist|onboarding\/wardrobe)$/);
   await page.goto("/style");
   await expect(prefs.getByText("Feminine & Flowing")).toBeVisible();
+});
+
+test("choose which looks are analyzed: a different choice marks the analysis out of date, the same choice is up to date again", async ({ page }) => {
+  await skippedAnalysis(page);
+  await files(page).setInputFiles(await looks(4));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
+  await expect(page.getByText("4 looks selected · Choose 3–8 for analysis.")).toBeVisible();
+  await page.getByRole("button", { name: "Analyze my style" }).click();
+  await expect(page.getByRole("heading", { name: "Quiet Luxury & Soft Tailoring" })).toBeVisible();
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Look 4 is in the analysis. Remove it from the analysis" }).click();
+  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
+  await expect(page.getByText("Out of date")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add look 4 to the analysis" })).toBeEnabled(); // saved
+  await page.reload();
+  await expect(page.getByText("Out of date")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add look 4 to the analysis" })).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Add look 4 to the analysis" }).click();
+  await expect(page.getByText("Out of date")).toHaveCount(0);
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+});
+
+test("on phones, a shortcut near the top takes her to the inspiration looks", async ({ page, isMobile }) => {
+  await skippedAnalysis(page);
+  const shortcut = page.getByRole("link", { name: /Manage inspiration looks/ });
+  if (!isMobile) {
+    await expect(shortcut).toBeHidden(); // the gallery is already beside the analysis
+    return;
+  }
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toContainText("(0/15)");
+  await expect(page.locator("#looks-title")).not.toBeInViewport();
+  await shortcut.click();
+  await expect(page.locator("#looks-title")).toBeInViewport();
+  await expect(page.locator("#looks-title")).toBeFocused();
 });
 
 test("My Style with an analysis has no WCAG 2.0 A/AA violations", async ({ page }) => {

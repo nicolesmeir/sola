@@ -19,7 +19,7 @@ async function errorOf(res: Response | null): Promise<string> {
   return typeof body?.error === "string" ? body.error : GENERIC;
 }
 
-export async function uploadInspiration(form: FormData): Promise<{ photo: InspirationPhoto } | { error: string }> {
+export async function uploadInspiration(form: FormData): Promise<{ photo: InspirationPhoto; selected: boolean } | { error: string }> {
   const file = form.get("photo");
   if (!(file instanceof File) || file.size === 0) return { error: "Please choose a photo to upload." };
   if (file.size > MAX_ACTION_BYTES) return { error: "That photo is too large. Please use a smaller one." };
@@ -28,7 +28,18 @@ export async function uploadInspiration(form: FormData): Promise<{ photo: Inspir
   out.append("photo", file, "look.jpg");
   const res = await backendFetch("/api/inspiration", { method: "POST", body: out }).catch(() => null);
   if (!res?.ok) return { error: await errorOf(res) };
-  return { photo: (await res.json()) as InspirationPhoto };
+  const { key, url, selected } = (await res.json()) as InspirationPhoto & { selected: boolean };
+  return { photo: { key, url }, selected };
+}
+
+/** Choose which looks (up to 8) the AI analyzes. The backend checks they're all hers. */
+export async function chooseForAnalysis(keys: string[]): Promise<{ selected: string[]; upToDate: boolean } | { error: string }> {
+  if (!Array.isArray(keys) || keys.length > 15 || keys.some((k) => typeof k !== "string" || k.length > 200)) {
+    return { error: "Choose up to 8 of your own looks for the analysis." };
+  }
+  const res = await backendFetch("/api/inspiration/selection", { method: "PUT", body: { keys } }).catch(() => null);
+  if (!res?.ok) return { error: await errorOf(res) };
+  return (await res.json()) as { selected: string[]; upToDate: boolean };
 }
 
 export async function removeInspiration(key: string): Promise<{ ok: true } | { error: string }> {
