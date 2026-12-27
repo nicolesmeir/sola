@@ -40,8 +40,8 @@ export function OutfitCard({
           </div>
         )}
       </div>
-      <h3 className="mt-4 font-serif text-title-editorial">{outfit.title}</h3>
-      <p className="mt-2 text-body-sm leading-relaxed font-light text-on-surface-variant">{outfit.explanation}</p>
+      <h3 dir="auto" className="mt-4 font-serif text-title-editorial">{outfit.title}</h3>
+      <p dir="auto" className="mt-2 text-body-sm leading-relaxed font-light text-on-surface-variant">{outfit.explanation}</p>
       <ul className="mt-3 flex flex-wrap gap-1.5">
         {outfit.items.map((i) => (
           <li key={i.id} className="rounded-full bg-surface-container px-3 py-1 text-[0.75rem] text-on-surface">

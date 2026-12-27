@@ -26,7 +26,7 @@ Female university students aged 18–25 with busy academic and social schedules.
 ### Out of scope for v1 (do NOT build)
 - Shopping recommendations or links to buy items
 - Native mobile app — v1 is a **responsive web app** (desktop + mobile browsers)
-- Multilingual support — **English only**
+- Multilingual support — the app UI is **English only**. Exception (user decision 2026-12-27): the AI stylist replies in the language the student writes in (e.g. Hebrew, Arabic), and chat text is shown with `dir="auto"` so right-to-left languages display correctly
 - Payments
 
 ## Product rules (hard constraints)

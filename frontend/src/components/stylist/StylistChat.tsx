@@ -195,7 +195,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
                 <span className="text-body-sm text-outline">{m.time}</span>
               </div>
               <div className="max-w-xl rounded-2xl rounded-tr-xs bg-surface-container-high px-space-lg py-space-md text-on-surface shadow-sm">
-                <p className="text-body-lg leading-relaxed whitespace-pre-wrap">{m.text}</p>
+                <p dir="auto" className="text-body-lg leading-relaxed whitespace-pre-wrap">{m.text}</p>
               </div>
             </div>
           ) : (
@@ -215,7 +215,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
                 </div>
               ) : m.kind === "text" ? (
                 <div className="w-full max-w-2xl space-y-space-md rounded-2xl rounded-tl-xs bg-surface-container-lowest p-space-lg text-on-surface shadow-md">
-                  <p className="text-body-lg leading-relaxed">{m.text}</p>
+                  <p dir="auto" className="text-body-lg leading-relaxed">{m.text}</p>
                   {m.link && (
                     <Link
                       href={m.link.href}
@@ -228,7 +228,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
               ) : (
                 <div className="w-full space-y-space-md">
                   <div className="max-w-2xl rounded-2xl rounded-tl-xs bg-surface-container-lowest p-space-lg shadow-md">
-                    <p className="text-body-lg leading-relaxed">{m.text}</p>
+                    <p dir="auto" className="text-body-lg leading-relaxed">{m.text}</p>
                     {m.weather && (
                       <p className="mt-3 flex flex-wrap items-center gap-x-2 text-body-sm text-on-surface-variant">
                         <Icon name="partly_cloudy_day" size={16} className="text-blush-deep" />
@@ -283,6 +283,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
             </label>
             <textarea
               ref={inputRef}
+              dir="auto"
               id={inputId}
               rows={1}
               maxLength={500}

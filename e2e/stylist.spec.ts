@@ -87,3 +87,21 @@ test("the stylist page has no WCAG 2.0 A/AA violations", async ({ page }) => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
 });
+
+test("Hebrew and Arabic messages are shown right-to-left in the box and the chat", async ({ page }) => {
+  await signUp(page);
+  await page.goto("/stylist");
+  for (const text of ["יש לי הרצאות היום ואחר כך ארוחת ערב", "عندي محاضرات اليوم وبعدها عشاء مع صحباتي"]) {
+    await box(page).fill(text);
+    await expect(box(page)).toHaveAttribute("dir", "auto");
+    expect(await box(page).evaluate((el) => getComputedStyle(el).direction)).toBe("rtl");
+    await page.getByRole("button", { name: "Send" }).click();
+    const bubble = page.locator("[aria-live=polite] p", { hasText: text });
+    await expect(bubble).toBeVisible();
+    expect(await bubble.evaluate((el) => getComputedStyle(el).direction)).toBe("rtl");
+  }
+  // English still reads left-to-right.
+  await box(page).fill("Something cosy for the library.");
+  expect(await box(page).evaluate((el) => getComputedStyle(el).direction)).toBe("ltr");
+});
+
