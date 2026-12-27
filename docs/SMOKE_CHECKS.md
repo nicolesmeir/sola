@@ -51,4 +51,20 @@ The script can only see the site from the outside. Also confirm in Railway, for 
 
 | Date | Environment | Result | Run |
 |---|---|---|---|
-| _filled in from the first workflow run_ | `dev` | | |
+| 2026-12-27 | `dev` (https://frontend-dev-34b96cab.up.railway.app) | ✅ 8/8 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52096620209/job/161087639407) |
+
+Details of the 2026-12-27 `dev` run:
+
+```
+✓ Public page / loads with security headers — 200, all 7 security headers
+✓ Public page /login loads with security headers — 200, all 7 security headers
+✓ Public page /signup loads with security headers — 200, all 7 security headers
+✓ Public page /accessibility loads with security headers — 200, all 7 security headers
+✓ Unknown URL shows SOLA's 404 page — 404 with SOLA's page and headers
+✓ Signed-out visitors are sent to log in — 307 → /login
+✓ Invalid session cookie is cleared with secure attributes — cleared: __Secure-, Secure, HttpOnly, SameSite=Lax, Path=/
+✓ Backend API isn't exposed through the frontend — /api/me, /api/auth/get-session, /health: not served
+8/8 checks passed.
+```
+
+`production` isn't released yet; run the checks there on release day.
