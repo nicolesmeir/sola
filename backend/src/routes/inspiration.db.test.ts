@@ -126,7 +126,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(((await tooFew.json()) as Json).error).toBe(COPY.tooFew);
     const third = (await (await upload(cookie)).json()) as Json;
     expect(third.key).toMatch(/^inspiration\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
-    expect(third.url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(third.url).toBe(`/photos/${third.key}`); // shown through SOLA's own address
 
     const before = analyzer.calls;
     const first = (await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json;
@@ -264,6 +264,17 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     // Deleting a chosen look also removes it from the choice.
     await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: keys[0] } });
     expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).selected).toEqual(keys.slice(1));
+  });
+
+  it("upload and delete say whether the analysis is still up to date (My Style shows it without a reload)", { timeout: 120_000 }, async () => {
+    const cookie = await student();
+    await seedLooks(cookie, 3);
+    analyzer.set("summary");
+    await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    const added = (await (await upload(cookie)).json()) as Json;
+    expect(added).toMatchObject({ selected: true, upToDate: false }); // a new chosen look
+    const deleted = (await (await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: added.key } })).json()) as Json;
+    expect(deleted).toEqual({ ok: true, upToDate: true }); // back to the analyzed looks
   });
 
   it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {

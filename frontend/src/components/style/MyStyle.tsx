@@ -44,7 +44,8 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
 
   const busy = uploading || analyzing;
   const full = photos.length >= max;
-  const stale = () => setLatest((l) => (l ? { ...l, upToDate: false } : l));
+  // The server says whether the saved analysis still matches the chosen looks and answers.
+  const markUpToDate = (upToDate: boolean) => setLatest((l) => (l ? { ...l, upToDate } : l));
 
   async function addFiles(list: FileList) {
     setError(null);
@@ -65,8 +66,8 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
         if (res.selected) {
           chosen++;
           setSelected((s) => [...s, res.photo.key]);
-          stale();
         }
+        markUpToDate(res.upToDate);
       }
     }
     setUploading(false);
@@ -87,7 +88,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
     const res = await removeInspiration(key);
     if ("error" in res) return setError(res.error);
     setPhotos((p) => p.filter((x) => x.key !== key));
-    if (selected.includes(key)) stale();
+    markUpToDate(res.upToDate);
     setSelected((s) => s.filter((k) => k !== key));
     setStatus(`Look ${n} deleted.`);
   }
@@ -106,7 +107,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
       return setError(res.error);
     }
     setSelected(res.selected);
-    setLatest((l) => (l ? { ...l, upToDate: res.upToDate } : l));
+    markUpToDate(res.upToDate);
   }
 
   function analyze() {
@@ -253,7 +254,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
             <ul className="mt-4 grid grid-cols-2 gap-3 md:gap-4">
               {photos.map((p, i) => (
                 <li key={p.key} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm">
-                  {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                  {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={p.url}
