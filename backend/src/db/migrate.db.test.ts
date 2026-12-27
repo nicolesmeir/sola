@@ -24,6 +24,7 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
     expect(rows.map((r) => r.table_name)).toEqual([
       "account",
       "ai_analysis_locks",
+      "ai_spend",
       "ai_usage_daily",
       "chat_messages",
       "clothing_items",
@@ -43,7 +44,9 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
     ]);
   });
 
-  it("are recorded and not re-applied on the next run", async () => {
+  // migrate() waits for the database-wide migration lock, which the other DB test files
+  // hold while they migrate their own schemas in parallel: allow for that queue.
+  it("are recorded and not re-applied on the next run", { timeout: 120_000 }, async () => {
     const client = await db.owner.connect();
     try {
       const second = await migrate(client);

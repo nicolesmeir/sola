@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
-import { analyzeStyle, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { analyzeStyle, chooseForAnalysis, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
+import { AnalysisChip } from "@/components/inspiration/AnalysisChip";
 import { Icon } from "@/components/ui/Icon";
 import { takeFiles } from "@/lib/inspiration/resize";
+import { selectionStatus, toggleLook } from "@/lib/inspiration/selection";
 import { shrinkPhoto } from "@/lib/inspiration/shrink";
 import { answeredQuestions, formatAnalyzedOn, formulaLabel, isLightColor } from "@/lib/style/profile";
 import type { QuestionnaireAnswers } from "@/lib/style/questions";
@@ -21,13 +23,20 @@ type Latest = InspirationView["latest"];
  * Nothing here calls the AI on its own: only "Reanalyze my style" does.
  */
 export function MyStyle({ initial, answers }: { initial: InspirationView; answers: QuestionnaireAnswers }) {
-  const { min, max } = initial.limits;
+  const { min, max, analyze: maxAnalyzed } = initial.limits;
   const available = initial.analysisAvailable;
   const [photos, setPhotos] = useState(initial.photos);
+  const [selected, setSelected] = useState(initial.selected);
+  const [choosing, setChoosing] = useState(false); // one selection save at a time
   const [latest, setLatest] = useState<Latest>(initial.latest);
   const [left, setLeft] = useState(initial.analysesLeft);
   const justSaved = useSearchParams().get("saved") === "preferences";
   const [status, setStatus] = useState<string | null>(justSaved ? "Your style preferences are saved." : null);
+  // Show "saved" once: drop ?saved= from the address so a refresh doesn't repeat it.
+  useEffect(() => {
+    if (justSaved) window.history.replaceState(null, "", "/style");
+  }, [justSaved]);
+  const [confirming, setConfirming] = useState<{ key: string; n: number; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [analyzing, startAnalyze] = useTransition();
@@ -35,7 +44,8 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
 
   const busy = uploading || analyzing;
   const full = photos.length >= max;
-  const stale = () => setLatest((l) => (l ? { ...l, upToDate: false } : l));
+  // The server says whether the saved analysis still matches the chosen looks and answers.
+  const markUpToDate = (upToDate: boolean) => setLatest((l) => (l ? { ...l, upToDate } : l));
 
   async function addFiles(list: FileList) {
     setError(null);
@@ -44,6 +54,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
     if (!take.length) return setError(`You can keep up to ${max} looks. Remove one to add another.`);
     setUploading(true);
     let failed: string | null = null;
+    let chosen = 0;
     for (const [i, file] of take.entries()) {
       setStatus(`Uploading ${i + 1} of ${take.length}…`);
       const form = new FormData();
@@ -52,11 +63,21 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
       if ("error" in res) failed = res.error;
       else {
         setPhotos((p) => [...p, res.photo]);
-        stale();
+        if (res.selected) {
+          chosen++;
+          setSelected((s) => [...s, res.photo.key]);
+        }
+        markUpToDate(res.upToDate);
       }
     }
     setUploading(false);
-    setStatus(failed ? null : "Look added. Reanalyze your style to include it.");
+    setStatus(
+      failed
+        ? null
+        : chosen
+          ? "Look added to your analysis. Reanalyze your style to include it."
+          : `Look added. SOLA analyzes up to ${maxAnalyzed} looks: choose which with "Add to analysis".`,
+    );
     if (failed) setError(failed);
     else if (skipped) setError(`Only ${max} looks fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.`);
   }
@@ -67,8 +88,26 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
     const res = await removeInspiration(key);
     if ("error" in res) return setError(res.error);
     setPhotos((p) => p.filter((x) => x.key !== key));
-    stale();
+    markUpToDate(res.upToDate);
+    setSelected((s) => s.filter((k) => k !== key));
     setStatus(`Look ${n} deleted.`);
+  }
+
+  async function toggle(key: string) {
+    setError(null);
+    setStatus(null);
+    const next = toggleLook(selected, key, photos.map((p) => p.key), maxAnalyzed);
+    if (!next) return;
+    const before = selected;
+    setSelected(next); // instant; put back if the backend says no
+    setChoosing(true);
+    const res = await chooseForAnalysis(next).finally(() => setChoosing(false));
+    if ("error" in res) {
+      setSelected(before);
+      return setError(res.error);
+    }
+    setSelected(res.selected);
+    markUpToDate(res.upToDate);
   }
 
   function analyze() {
@@ -83,12 +122,14 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
     });
   }
 
-  const canAnalyze = available && photos.length >= min && !busy && left > 0;
+  const canAnalyze = available && selected.length >= min && !busy && !choosing && left > 0;
   const hint = !available
     ? "Style analysis isn't switched on yet. Your looks and preferences are saved for when it is."
     : photos.length < min
       ? `Add at least ${min} looks to analyze your style (${photos.length} of ${min}).`
-      : `${left} ${left === 1 ? "analysis" : "analyses"} left today`;
+      : selected.length < min
+        ? `Choose at least ${min} looks for the analysis (${selected.length} chosen).`
+        : `${left} ${left === 1 ? "analysis" : "analyses"} left today`;
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-margin-mobile py-space-xl lg:px-margin">
@@ -103,6 +144,24 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
           uses them for every outfit.
         </p>
       </header>
+
+      {/* Phones show the analysis first, so the gallery is far down: a shortcut to it. */}
+      <a
+        href="#inspiration-looks"
+        onClick={(e) => {
+          e.preventDefault();
+          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          document.getElementById("inspiration-looks")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          document.getElementById("looks-title")?.focus({ preventScroll: true });
+        }}
+        className="label-caps mt-space-md inline-flex h-10 items-center gap-2 rounded-full border border-blush bg-surface-bright px-4 text-on-surface transition-colors hover:bg-blush-wash lg:hidden"
+      >
+        <Icon name="photo_library" size={16} className="text-blush-deep" />
+        Manage inspiration looks
+        <span className="text-on-surface-variant normal-case tracking-normal">
+          ({photos.length}/{max})
+        </span>
+      </a>
 
       <div aria-live="polite" className="mt-space-md min-h-6 text-body-sm text-on-surface-variant">
         {analyzing ? "SOLA is studying your looks…" : status}
@@ -122,7 +181,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
             <div className="mt-space-lg flex flex-col gap-3 border-t border-surface-variant pt-space-lg sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-body-sm text-on-surface-variant">{hint}</p>
-                {latest?.upToDate && available && photos.length >= min && (
+                {latest?.upToDate && available && selected.length >= min && (
                   <p className="text-body-sm text-on-surface-variant">Up to date with your current looks and answers.</p>
                 )}
               </div>
@@ -137,8 +196,8 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
               </button>
             </div>
             <p className="mt-3 text-body-sm text-on-surface-variant">
-              When you choose to analyze, SOLA sends your inspiration photos and style answers to Anthropic, our AI provider
-              (Claude).{" "}
+              When you choose to analyze, SOLA sends the looks you chose for the analysis and your style answers to Anthropic,
+              our AI provider (Claude).{" "}
               <a href={ANTHROPIC_PRIVACY} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-blush-ink">
                 Anthropic&apos;s privacy policy
               </a>
@@ -149,15 +208,16 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
         </section>
 
         {/* Inspiration gallery */}
-        <section aria-labelledby="looks-title" className="lg:order-1 lg:col-span-5">
+        <section id="inspiration-looks" aria-labelledby="looks-title" className="scroll-mt-24 lg:order-1 lg:col-span-5">
           <div className="flex items-baseline justify-between">
-            <h2 id="looks-title" className="label-caps text-on-surface">
+            <h2 id="looks-title" tabIndex={-1} className="label-caps text-on-surface outline-none">
               Inspiration looks
             </h2>
             <p className="label-caps text-on-surface-variant">
               {photos.length} / {max}
             </p>
           </div>
+          <p className="mt-1 text-body-sm text-on-surface-variant">{selectionStatus(selected.length, photos.length, { min, analyze: maxAnalyzed })}</p>
 
           <div className="mt-4 flex flex-col items-center rounded-2xl border border-dashed border-outline-variant bg-surface-container-lowest px-6 py-space-lg text-center">
             <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-container text-on-surface-variant">
@@ -194,21 +254,32 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
             <ul className="mt-4 grid grid-cols-2 gap-3 md:gap-4">
               {photos.map((p, i) => (
                 <li key={p.key} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm">
-                  {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                  {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.url} alt={`Inspiration look ${i + 1}`} className="h-full w-full object-cover" />
+                  <img
+                    src={p.url}
+                    alt={`Inspiration look ${i + 1}`}
+                    className={`h-full w-full object-cover transition-opacity ${selected.includes(p.key) ? "" : "opacity-55"}`}
+                  />
                   <span className="label-caps absolute top-2 left-2 rounded-full bg-surface-bright/90 px-2 py-0.5 text-on-surface">
                     Look {String(i + 1).padStart(2, "0")}
                   </span>
                   <button
                     type="button"
-                    onClick={() => void remove(p.key, i + 1)}
+                    onClick={() => setConfirming({ key: p.key, n: i + 1, url: p.url })}
                     disabled={busy}
                     aria-label={`Delete look ${i + 1}`}
                     className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-surface-bright/90 text-on-surface shadow-sm transition-colors hover:bg-blush-wash disabled:opacity-50"
                   >
                     <Icon name="delete" size={18} />
                   </button>
+                  <AnalysisChip
+                    n={i + 1}
+                    chosen={selected.includes(p.key)}
+                    full={selected.length >= maxAnalyzed}
+                    busy={busy || choosing}
+                    onToggle={() => void toggle(p.key)}
+                  />
                 </li>
               ))}
             </ul>
@@ -221,7 +292,82 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
           </p>
         </section>
       </div>
+      {confirming && (
+        <ConfirmDelete
+          look={confirming}
+          hasAnalysis={latest !== null}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const { key, n } = confirming;
+            setConfirming(null);
+            void remove(key, n);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** "Delete this look?" A native modal dialog: focus stays inside, Esc cancels. */
+function ConfirmDelete({
+  look,
+  hasAnalysis,
+  onCancel,
+  onConfirm,
+}: {
+  look: { n: number; url: string };
+  hasAnalysis: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="delete-look-title"
+      aria-describedby="delete-look-text"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[min(26rem,calc(100vw-2.5rem))] rounded-2xl border border-surface-variant bg-surface-bright p-6 text-on-surface shadow-[0_24px_48px_-12px_rgba(31,30,29,0.25)] backdrop:bg-primary/40 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="flex items-start gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={look.url} alt="" className="h-20 w-15 shrink-0 rounded-lg object-cover" />
+        <div>
+          <h2 id="delete-look-title" className="font-serif text-headline-sm">
+            Delete look {look.n}?
+          </h2>
+          <p id="delete-look-text" className="mt-2 text-body-sm text-on-surface-variant">
+            The photo is removed from SOLA for good.
+            {hasAnalysis ? " Your style analysis stays until you reanalyze." : ""}
+          </p>
+        </div>
+      </div>
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          autoFocus
+          onClick={onCancel}
+          className="label-caps inline-flex h-11 items-center justify-center rounded-full border border-blush px-6 text-on-surface transition-colors hover:bg-blush-wash"
+        >
+          Keep it
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="label-caps inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary-container px-6 text-white transition-colors hover:bg-[#363432]"
+        >
+          <Icon name="delete" size={16} /> Delete look
+        </button>
+      </div>
+    </dialog>
   );
 }
 

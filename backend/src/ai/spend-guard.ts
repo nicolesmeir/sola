@@ -1,0 +1,68 @@
+/**
+ * Persistent AI spending safeguard (user decision 2026-12-26), in addition to the daily
+ * limits: every Claude call goes through `run`, which
+ *   1. reserves the call's worst-case cost (estimated input + max_tokens of output) and
+ *      refuses the call with AiBudgetExhausted if the pilot budget would be passed;
+ *   2. settles the reservation to the real cost from the response's token usage;
+ *   3. releases it if no answer came back (an unbilled failure).
+ * The budget is AI_TOTAL_BUDGET_USD, the money SOLA may still spend from the Anthropic
+ * balance (balance minus the verification reserve). Anthropic's own spend limit and the
+ * disabled auto-reload stay in place as the last line of defence.
+ */
+import { costMicroUsd, usd, worstCaseMicroUsd } from "../domain/ai-cost.js";
+import { releaseSpend, reserveSpend, settleSpend, spentMicroUsd, type AiFeature } from "../db/repos/ai-spend.js";
+import type { TxDb } from "../db/repos/ai-usage.js";
+import { safeErrorSummary } from "../log.js";
+
+/** The pilot budget is used up: no call was made and nothing was billed. */
+export class AiBudgetExhausted extends Error {
+  constructor() {
+    super("AI budget used up");
+  }
+}
+
+type Params = Parameters<typeof worstCaseMicroUsd>[1] & { model: string };
+type Billed = { usage: { input_tokens: number; output_tokens: number } };
+
+export interface SpendGuard {
+  run<T extends Billed>(params: Params, call: () => Promise<T>): Promise<T>;
+}
+
+export function createSpendGuard(
+  db: TxDb,
+  { budgetUsd, test, feature, log = console.error }: { budgetUsd: number; test: boolean; feature: AiFeature; log?: (msg: string) => void },
+): SpendGuard {
+  const budgetMicroUsd = Math.round(budgetUsd * 1e6);
+  return {
+    async run<T extends Billed>(params: Params, call: () => Promise<T>): Promise<T> {
+      const worstMicroUsd = worstCaseMicroUsd(params.model, params);
+      const id = await reserveSpend(db, { feature, model: params.model, test, worstMicroUsd, budgetMicroUsd });
+      if (id === null) {
+        log(`[ai] budget: ${feature} call refused, it could pass the ${usd(budgetMicroUsd)} AI budget`);
+        throw new AiBudgetExhausted();
+      }
+      let res: T;
+      try {
+        res = await call();
+      } catch (err) {
+        await releaseSpend(db, id).catch((e) => log(`[ai] budget: release failed: ${safeErrorSummary(e)}`));
+        throw err;
+      }
+      const cost = costMicroUsd(params.model, res.usage.input_tokens, res.usage.output_tokens);
+      try {
+        await settleSpend(db, id, { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, costMicroUsd: cost });
+        const spent = await spentMicroUsd(db, test);
+        log(`[ai] budget: ${feature} ${usd(cost)}, ${usd(spent)} of ${usd(budgetMicroUsd)} used`);
+      } catch (e) {
+        // The reservation stays at its worst case: safe, just counts a little more.
+        log(`[ai] budget: settle failed: ${safeErrorSummary(e)}`);
+      }
+      return res;
+    },
+  };
+}
+
+/** Runs a Claude call through the guard when one is configured (always, when deployed). */
+export function guarded<T extends Billed>(spend: SpendGuard | undefined, params: Params, call: () => Promise<T>): Promise<T> {
+  return spend ? spend.run(params, call) : call();
+}

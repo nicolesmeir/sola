@@ -2,7 +2,9 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { createAuth } from "./auth.js";
 import { createClaudeClothingTagger, createFakeClothingTagger } from "./ai/clothing-tagger.js";
+import { createSpendGuard } from "./ai/spend-guard.js";
 import { createClaudeStylist, createFakeStylist } from "./ai/stylist/agent.js";
+import type { AiFeature } from "./db/repos/ai-spend.js";
 import { createClaudeStyleAnalyzer, createFakeStyleAnalyzer } from "./ai/style-analyzer.js";
 import { chooseServices, loadConfig } from "./config.js";
 import { getPool } from "./db/pool.js";
@@ -46,22 +48,25 @@ const storage =
         secretAccessKey: config.BUCKET_SECRET_ACCESS_KEY!,
       })
     : createMemoryStorage();
+// Every Claude call goes through the persistent AI budget (ai_spend), per feature.
+const spend = (feature: AiFeature) =>
+  createSpendGuard(db, { budgetUsd: config.AI_TOTAL_BUDGET_USD, test: services.ai === "fake", feature });
 const analyzer =
   services.ai === "claude"
-    ? createClaudeStyleAnalyzer(config.ANTHROPIC_API_KEY!)
+    ? createClaudeStyleAnalyzer(config.ANTHROPIC_API_KEY!, { spend: spend("analysis") })
     : services.ai === "fake"
       ? createFakeStyleAnalyzer()
       : null;
 const stylist =
   services.ai === "claude"
-    ? createClaudeStylist(config.ANTHROPIC_API_KEY!)
+    ? createClaudeStylist(config.ANTHROPIC_API_KEY!, { model: config.AI_STYLIST_MODEL, spend: spend("outfits") })
     : services.ai === "fake"
       ? createFakeStylist()
       : null;
 const weather = services.weather === "fake" ? createFakeWeatherClient() : createOpenMeteoClient();
 const tagger =
   services.ai === "claude"
-    ? createClaudeClothingTagger(config.ANTHROPIC_API_KEY!)
+    ? createClaudeClothingTagger(config.ANTHROPIC_API_KEY!, { spend: spend("tag") })
     : services.ai === "fake"
       ? createFakeClothingTagger()
       : null;

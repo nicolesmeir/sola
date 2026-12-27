@@ -25,7 +25,7 @@ export function OutfitCard({
       {/* The main piece large; the others stacked beside it, always the same height. */}
       <div className="flex gap-2 rounded-xl bg-surface-container-low p-2">
         <figure className={`relative aspect-[3/4] overflow-hidden rounded-lg bg-surface-container ${rest.length ? "w-2/3" : "w-full"}`}>
-          {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+          {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={main.url} alt={main.name || CATEGORY_NAMES[main.category]} className="h-full w-full object-cover" />
         </figure>

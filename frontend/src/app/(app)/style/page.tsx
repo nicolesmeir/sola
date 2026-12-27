@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { StyleSkeleton } from "@/components/ui/Skeleton";
 import { MyStyle } from "@/components/style/MyStyle";
 import { Icon } from "@/components/ui/Icon";
 import { backendFetch } from "@/lib/api/backend";
@@ -39,13 +40,13 @@ async function Style() {
   const view = (await inspiration.json()) as InspirationView;
   // Next keeps a visited page's client state; a new key whenever the saved data changes
   // (e.g. after editing preferences) makes the page start from the fresh data.
-  const key = JSON.stringify([answers, view.photos.map((p) => p.key), view.latest?.upToDate, view.latest?.analyzedAt]);
+  const key = JSON.stringify([answers, view.photos.map((p) => p.key), view.selected, view.latest?.upToDate, view.latest?.analyzedAt]);
   return <MyStyle key={key} initial={view} answers={answers ?? {}} />;
 }
 
 export default function StylePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<StyleSkeleton />}>
       <Style />
     </Suspense>
   );

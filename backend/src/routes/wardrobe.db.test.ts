@@ -113,7 +113,7 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
     const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
     expect(view.items.map((i: Json) => i.category)).toEqual(["top", "bottom", "shoes", "dress", "outerwear"]);
     expect(view.items[0]).toMatchObject({ name: "Cream knit sweater", colors: ["cream"], aiTagged: true });
-    expect(view.items[0].url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(view.items[0].url).toMatch(/^\/photos\/wardrobe\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
     expect(view.missingForOutfits).toEqual([]);
     expect(view.limits).toEqual({ min: 5, goal: 10, max: 100 });
 
@@ -234,6 +234,19 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       expect(await deleteItem(db.app!, b, item!.id)).toBeNull();
       expect((await listItems(db.app!, a)).map((i) => i.name)).toEqual(["Tee"]);
     });
+  });
+
+  it("simultaneous uploads can't go past the wardrobe cap (one lock per student)", async () => {
+    const a = await insertUser(db.app!, "Cap");
+    const b = await insertUser(db.app!, "Other");
+    await ensureProfile(db.app!, a, "Cap");
+    await ensureProfile(db.app!, b, "Other");
+    const add = (user: string) =>
+      addItem(db.app!, user, { imagePath: newPhotoKey("wardrobe", user), category: "top", colors: ["black"], name: "Tee", aiTagged: false }, 3);
+    const results = await Promise.all(Array.from({ length: 10 }, () => add(a)));
+    expect(results.filter(Boolean)).toHaveLength(3);
+    expect(await listItems(db.app!, a)).toHaveLength(3);
+    expect(await add(b)).not.toBeNull(); // another student's cap is separate
   });
 
   it("the review step can't be completed early", async () => {
