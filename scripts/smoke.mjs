@@ -7,7 +7,9 @@
  *   SMOKE_URL=https://… npm run smoke
  *
  * Optional: SMOKE_BACKEND_URLS="https://a.example,https://b.example" checks that none of
- * those addresses answers (the backend must have no public domain). See docs/SMOKE_CHECKS.md.
+ * those addresses reaches the backend (it must have no public domain). This only catches
+ * mistakes: checking in Railway that the backend has no public domain and no TCP proxy stays
+ * mandatory (docs/DEPLOYMENT.md). See docs/SMOKE_CHECKS.md.
  * Exit code 0 = all checks passed, 1 = at least one failed.
  */
 import { randomBytes } from "node:crypto";
@@ -58,14 +60,53 @@ export function cookieProblems(cookie) {
   return problems;
 }
 
-/** A relative or absolute Location that points at `path` on the same site. */
-export function redirectsTo(location, path) {
+/**
+ * True when a redirect's Location points at `path` on SOLA's own origin. A relative Location
+ * resolves against `base`; an absolute one must have exactly that origin (no open redirect,
+ * no other host, no http downgrade).
+ */
+export function redirectsTo(location, path, base) {
   if (!location) return false;
   try {
-    return new URL(location, "https://example.invalid").pathname === path;
+    const url = new URL(location, base);
+    return url.origin === new URL(base).origin && url.pathname === path;
   } catch {
     return false;
   }
+}
+
+/**
+ * True only when a Set-Cookie line actually expires the cookie: Max-Age=0 (or negative), or an
+ * Expires date in the past. Max-Age wins over Expires, as in browsers.
+ */
+export function cookieExpired(cookie, now = Date.now()) {
+  if (cookie.attrs["max-age"] !== undefined) {
+    const age = Number(cookie.attrs["max-age"]);
+    return Number.isFinite(age) && age <= 0;
+  }
+  if (typeof cookie.attrs.expires === "string") {
+    const at = Date.parse(cookie.attrs.expires);
+    return Number.isFinite(at) && at < now;
+  }
+  return false;
+}
+
+/**
+ * Reads the answer of an address that must NOT reach the backend. Only a failed connection
+ * (no DNS, refused, timeout) or Railway's own "Application not found" page proves nothing is
+ * served there. Any other answer, including a 5xx, fails: it may be the backend itself (for
+ * example erroring or waking up), so someone has to look in Railway.
+ * `answer` is { error } or { status, headers, body }.
+ */
+export function backendExposure(answer) {
+  if (answer.error) return { private: true, detail: "unreachable (no connection)" };
+  const railwayFallback =
+    (answer.headers?.get?.("x-railway-fallback") ?? "") === "true" || /application not found/i.test(answer.body ?? "");
+  if (answer.status === 404 && railwayFallback) return { private: true, detail: "404 Application not found (Railway edge, no service)" };
+  return {
+    private: false,
+    detail: `answered with ${answer.status}: something may be served there. Check in Railway that the backend has no public domain or TCP proxy`,
+  };
 }
 
 /** Normalises the base URL and refuses anything but https (BETTER_AUTH_URL must be https). */
@@ -132,20 +173,21 @@ export async function runChecks(base, { backendUrls = [] } = {}) {
   await check("Signed-out visitors are sent to log in", async () => {
     const res = await get(`${base}/stylist`);
     if (res.status < 300 || res.status >= 400) fail(`status ${res.status}, expected a redirect`);
-    if (!redirectsTo(res.headers.get("location"), "/login")) fail(`redirects to ${res.headers.get("location")}`);
-    return `${res.status} → /login`;
+    if (!redirectsTo(res.headers.get("location"), "/login", base)) fail(`redirects to ${res.headers.get("location")}, expected /login on ${base}`);
+    return `${res.status} → /login (same origin)`;
   });
 
   await check("Invalid session cookie is cleared with secure attributes", async () => {
     const res = await get(`${base}/session/expired`, { headers: { cookie: `${SESSION_COOKIE}=smoke-check-invalid` } });
-    if (!redirectsTo(res.headers.get("location"), "/login")) fail(`redirects to ${res.headers.get("location")}, expected /login`);
+    if (!redirectsTo(res.headers.get("location"), "/login", base)) fail(`redirects to ${res.headers.get("location")}, expected /login on ${base}`);
     const cookies = res.headers.getSetCookie().map(parseSetCookie);
     const session = cookies.find((c) => c.name === SESSION_COOKIE);
     if (!session) fail("the frontend didn't clear the session cookie (is the backend reachable from the frontend?)");
     if (session.value !== "") fail("deletion cookie has a value");
+    if (!cookieExpired(session)) fail("the cookie isn't expired (needs Max-Age=0 or a past Expires date)");
     const problems = cookieProblems(session);
     if (problems.length) fail(problems.join(", "));
-    return "cleared: __Secure-, Secure, HttpOnly, SameSite=Lax, Path=/";
+    return "expired (Max-Age=0 / past Expires), __Secure-, Secure, HttpOnly, SameSite=Lax, Path=/";
   });
 
   await check("Backend API isn't exposed through the frontend", async () => {
@@ -160,14 +202,16 @@ export async function runChecks(base, { backendUrls = [] } = {}) {
 
   for (const url of backendUrls) {
     await check(`Backend has no public address: ${url}`, async () => {
+      let answer;
       try {
         const res = await get(url, {}, 15_000);
-        if (res.status < 500) fail(`answered with ${res.status}; remove its public domain in Railway`);
-        return `only ${res.status} from the edge`;
+        answer = { status: res.status, headers: res.headers, body: (await res.text()).slice(0, 2000) };
       } catch (err) {
-        if (err instanceof Error && err.message.startsWith("answered")) throw err;
-        return "unreachable";
+        answer = { error: err };
       }
+      const verdict = backendExposure(answer);
+      if (!verdict.private) fail(verdict.detail);
+      return verdict.detail;
     });
   }
 
@@ -187,6 +231,7 @@ async function main() {
   for (const r of results) console.log(`${r.ok ? "✓" : "✗"} ${r.name}${r.detail ? ` — ${r.detail}` : ""}`);
   const failed = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} checks passed.`);
+  console.log("Still required by hand: in Railway, the backend service has no public domain and no TCP proxy (docs/DEPLOYMENT.md).");
   process.exit(failed ? 1 : 0);
 }
 

@@ -10,10 +10,10 @@ They complement the [security checks after every deploy](DEPLOYMENT.md#security-
 |---|---|
 | Public pages `/`, `/login`, `/signup`, `/accessibility` | each returns 200, shows SOLA and sends all 7 security headers (same list as `e2e/security-headers.spec.ts`) |
 | 404 page | an unknown URL returns **404** with SOLA's own page and the security headers |
-| Signed-out redirect | `/stylist` without a session redirects to `/login` |
-| Secure session cookie | `/session/expired` with a fake `__Secure-sola.session_token` asks the backend, gets 401, and clears the cookie with `Secure; HttpOnly; SameSite=Lax; Path=/`. This also proves the frontend reaches the private backend. |
+| Signed-out redirect | `/stylist` without a session redirects to `/login` **on SOLA's own origin** (a redirect to another host, an `http://` downgrade or another port fails, even if the path is `/login`) |
+| Secure session cookie | `/session/expired` with a fake `__Secure-sola.session_token` asks the backend, gets 401, redirects to `/login` on SOLA's origin, and clears the cookie: empty value, **really expired** (`Max-Age=0` or an `Expires` date in the past; a cookie without either would survive as a session cookie) and `Secure; HttpOnly; SameSite=Lax; Path=/`. This also proves the frontend reaches the private backend. |
 | Backend not exposed through the frontend | `/api/me`, `/api/auth/get-session` and `/health` on the frontend don't answer with backend JSON |
-| Backend has no public address (optional) | every URL in `SMOKE_BACKEND_URLS` is unreachable or only gets an edge error |
+| Backend has no public address (optional) | every URL in `SMOKE_BACKEND_URLS` is **unreachable** or gets Railway's own **404 Application not found**. Any other answer fails, **including a 5xx**: a 502 or 503 can come from the backend itself (erroring or waking up), so it proves nothing. |
 
 The first request wakes the services if Railway put them to sleep, which can take up to a minute.
 
@@ -41,9 +41,9 @@ SMOKE_BACKEND_URLS="https://backend-dev-xxxx.up.railway.app" npm run smoke -- ht
 
 The exit code is 0 when every check passes and 1 when any check fails. Each line shows ✓ or ✗ with the reason.
 
-## Backend isolation: deployment checks
+## Backend isolation: deployment checks (mandatory)
 
-The script can only see the site from the outside. Also confirm in Railway, for each environment:
+The script can only see the site from the outside, and only the addresses you give it, so a pass doesn't prove the backend is private. **Always** confirm in Railway, for each environment, after every deploy and Railway change (the script prints this reminder at the end of every run):
 
 1. **backend → Settings → Networking:** no public domain and no TCP proxy. Only private networking is listed.
 2. **frontend → Variables:** `BACKEND_URL` uses the private address (`*.railway.internal`), not a public one.
@@ -68,5 +68,7 @@ Details of the 2026-12-27 `dev` run:
 ✓ Backend API isn't exposed through the frontend — /api/me, /api/auth/get-session, /health: not served
 8/8 checks passed.
 ```
+
+The 2026-12-27 run predates the stricter checks (same-origin redirects, real cookie expiry, no 5xx pass); the pull request run of this change has the current results.
 
 `production` isn't released yet; run the checks there on release day.
