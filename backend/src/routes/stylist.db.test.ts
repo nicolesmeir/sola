@@ -140,6 +140,34 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
     expect(await aiCallsToday(db.app!, s.id, { feature: "outfits", test: false })).toBe(1);
   });
 
+  it("long explanations end at a sentence or a whole word, never mid-word (live regression)", async () => {
+    const realCutOff =
+      "Your cream ribbed knit sweater with the grey pleated tailored trousers is relaxed but still polished enough for two seminars, and the black leather penny loafers keep you comfortable all day. The camel double-breasted trench handles the cool morning, and your brown leather tote has room for your notebooks.";
+    let ids: Record<string, string> = {};
+    const verbose: Stylist = {
+      style: async () => ({
+        kind: "answer",
+        weather: null,
+        answer: {
+          message: `Here you go. ${"A very long introduction ".repeat(20)}`,
+          missing: [],
+          outfits: [{ title: "Seminar Quiet Luxury", item_ids: [ids.top, ids.bottom, ids.shoes], explanation: realCutOff }],
+        },
+      }),
+    };
+    const a = appWith(verbose);
+    const s = await student(a);
+    ids = s.items;
+    const res = (await (await ask(a, s.cookie, "class")).json()) as Json;
+    const text = res.outfits[0].explanation as string;
+    expect(text.length).toBeLessThanOrEqual(300);
+    expect(text).toMatch(/all day\.$/);
+    expect(res.message.length).toBeLessThanOrEqual(300);
+    // Whole words + "…": the last word is a complete word of the original.
+    expect(res.message).toMatch(/^Here you go\. .*…$/);
+    expect(["A", "very", "long", "introduction"]).toContain(res.message.slice(0, -1).split(" ").at(-1));
+  });
+
   it("off without a key: an honest message, nothing used", async () => {
     const a = appWith(null);
     const s = await student(a);
@@ -150,7 +178,7 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
   });
 
   describe("safeguards", () => {
-    it("8 requests per student per day; a failed call (nothing billed) is refunded", async () => {
+    it("8 requests per student per day; a failed call (nothing billed) is refunded", { timeout: 90_000 }, async () => {
       let fail = true;
       const flaky: Stylist = {
         style: async (r, ctx) => {

@@ -25,7 +25,9 @@ import { getStyleState } from "../db/repos/inspiration.js";
 import { createRequest, finishRequest, saveOutfits, selectOutfit } from "../db/repos/outfits.js";
 import { getLocation, getProfile, setLocation } from "../db/repos/profiles.js";
 import { listItems } from "../db/repos/wardrobe.js";
-import { MAX_REQUEST_LENGTH, USER_DAILY_OUTFIT_REQUESTS, validateOutfits } from "../domain/outfits.js";
+import { MAX_EXPLANATION, MAX_REQUEST_LENGTH, USER_DAILY_OUTFIT_REQUESTS, validateOutfits } from "../domain/outfits.js";
+import { styleInputHash } from "../domain/style-summary.js";
+import { clampText } from "../domain/text.js";
 import { missingForOutfits, type Category } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
 import type { PhotoStorage } from "../storage/photos.js";
@@ -149,7 +151,11 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
       try {
         result = await stylist.style(text, {
           items: stylistItems,
-          style: { answers: style?.questionnaire ?? {}, summary: style?.summary ?? null },
+          style: {
+            answers: style?.questionnaire ?? {},
+            summary: style?.summary ?? null,
+            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.photos, style.questionnaire),
+          },
           location: await getLocation(db, userId),
           weather,
           today: today(),
@@ -173,7 +179,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
         // The stylist itself said the wardrobe can't do it.
         await finishRequest(db, userId, requestId, "insufficient", result.weather);
         await recordEvent(db, userId, "outfit_request_failure", { request_id: requestId, reason: "wardrobe" });
-        const msg = result.answer.missing.length ? missingMessage(result.answer.missing) : result.answer.message.slice(0, 300);
+        const msg = result.answer.missing.length ? missingMessage(result.answer.missing) : clampText(result.answer.message, MAX_EXPLANATION);
         return c.json({ kind: "insufficient", message: msg, missing: result.answer.missing, requestsLeft: await requestsLeft(userId) });
       }
 
@@ -184,7 +190,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
       return c.json({
         kind: "outfits",
         requestId,
-        message: result.answer.message.slice(0, 300),
+        message: clampText(result.answer.message, MAX_EXPLANATION),
         weather: result.weather,
         requestsLeft: await requestsLeft(userId),
         outfits: await Promise.all(

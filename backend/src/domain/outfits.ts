@@ -2,12 +2,15 @@
  * Outfit rules (CLAUDE.md hard constraint: never recommend an item the student doesn't own).
  * Every outfit from the AI passes validateOutfits() before it's saved or shown.
  */
+import { clampText } from "./text.js";
 import type { Category } from "./wardrobe.js";
 
 export const MAX_OUTFITS = 3;
 export const MIN_OUTFIT_ITEMS = 2;
 export const MAX_OUTFIT_ITEMS = 7;
 export const MAX_REQUEST_LENGTH = 500;
+/** Explanations are asked for at ~220 characters; anything longer ends at a sentence or word. */
+export const MAX_EXPLANATION = 300;
 
 /** Spending safeguard: outfit requests per student per UTC day. */
 export const USER_DAILY_OUTFIT_REQUESTS = 8;
@@ -39,9 +42,9 @@ export function validateOutfits(
     if (seen.has(key)) continue;
     seen.add(key);
     outfits.push({
-      title: o.title.trim().slice(0, 60) || "Your look",
+      title: clampText(o.title, 60).replace(/…$/, "") || "Your look",
       itemIds: ids,
-      explanation: o.explanation.trim().slice(0, 300),
+      explanation: clampText(o.explanation, MAX_EXPLANATION),
     });
     if (outfits.length >= max) break;
   }

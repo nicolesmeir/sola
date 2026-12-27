@@ -141,10 +141,13 @@ export function createFakeStylist(): Stylist & { calls: number } {
       const outfits = bases.slice(0, n).map((base, i) => {
         const ids = [...base, shoes[i % shoes.length].id, ...(cold && coats.length ? [coats[i % coats.length].id] : [])];
         const names = ids.map((id) => ctx.items.find((x) => x.id === id)!.name).join(", ");
+        const short = `${names}${weather ? `, for ${weather.minC}–${weather.maxC}°C and ${weather.conditions}` : ""}.`;
+        // "in detail": an over-long answer, as real models sometimes give (display regression tests).
+        const long = `${short} ${"It balances comfort and polish so you feel put together from your first seminar to coffee afterwards, and every piece works with the others in your wardrobe ".repeat(3).trim()}`;
         return {
           title: ["Easy Campus Classic", "Relaxed Polish", "Soft Tailoring"][i],
           item_ids: ids,
-          explanation: `${names}${weather ? `, for ${weather.minC}–${weather.maxC}°C and ${weather.conditions}` : ""}.`,
+          explanation: /in detail/i.test(request) ? long : short,
         };
       });
       return { kind: "answer", answer: { message: "Here are looks from your own wardrobe.", outfits, missing: cold && !coats.length ? ["outerwear"] : [] }, weather };

@@ -35,8 +35,8 @@ test("signed-in students get the shell, with Continue setup until onboarding is 
   const nav = isMobile ? page.locator("nav.fixed") : page.getByRole("banner").getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "AI Stylist" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "My Wardrobe" })).toHaveAttribute("href", "/wardrobe");
-  await expect(nav.getByText("My Style")).toBeVisible();
-  await expect(nav.getByRole("link", { name: "My Style" })).toHaveCount(0); // not built yet: no link
+  await expect(nav.getByRole("link", { name: "My Style" })).toHaveAttribute("href", "/style");
+  await expect(nav.getByText("Soon")).toHaveCount(0);
   // Mobile gets the bottom tab bar; desktop gets the header nav.
   const bottom = page.locator("nav.fixed");
   if (isMobile) await expect(bottom).toBeVisible();

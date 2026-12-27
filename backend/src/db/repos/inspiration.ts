@@ -11,6 +11,8 @@ export type StyleState = {
   questionnaire: Record<string, string[]>;
   summary: StyleSummary | null;
   summaryHash: string | null;
+  /** When the saved summary was made (ISO string), or null. */
+  summaryAt: string | null;
 };
 
 export async function getStyleState(db: Db, userId: string): Promise<StyleState | null> {
@@ -19,35 +21,44 @@ export async function getStyleState(db: Db, userId: string): Promise<StyleState 
     questionnaire: Record<string, string[]>;
     ai_summary: StyleSummary | null;
     ai_summary_hash: string | null;
-  }>("select inspiration_paths, questionnaire, ai_summary, ai_summary_hash from style_profiles where user_id = $1", [userId]);
+    ai_summary_at: Date | null;
+  }>(
+    "select inspiration_paths, questionnaire, ai_summary, ai_summary_hash, ai_summary_at from style_profiles where user_id = $1",
+    [userId],
+  );
   const r = rows[0];
   return r
-    ? { photos: r.inspiration_paths, questionnaire: r.questionnaire, summary: r.ai_summary, summaryHash: r.ai_summary_hash }
+    ? {
+        photos: r.inspiration_paths,
+        questionnaire: r.questionnaire,
+        summary: r.ai_summary,
+        summaryHash: r.ai_summary_hash,
+        summaryAt: r.ai_summary_at ? r.ai_summary_at.toISOString() : null,
+      }
     : null;
 }
 
 /**
  * Adds a photo if the student has fewer than `max`. Atomic, so parallel uploads can't
- * exceed the cap. Clears the summary (it no longer describes these photos).
+ * exceed the cap. The saved summary is kept (My Style shows it as out of date until the
+ * student re-analyzes; the input hash no longer matches).
  * Returns false when full or when the user has no style profile.
  */
 export async function addInspirationPhoto(db: Db, userId: string, key: string, max: number): Promise<boolean> {
   const { rowCount } = await db.query(
     `update style_profiles
-        set inspiration_paths = array_append(inspiration_paths, $2),
-            ai_summary = null, ai_summary_hash = null, ai_summary_at = null, updated_at = now()
+        set inspiration_paths = array_append(inspiration_paths, $2), updated_at = now()
       where user_id = $1 and cardinality(inspiration_paths) < $3`,
     [userId, key, max],
   );
   return rowCount === 1;
 }
 
-/** Removes one of the student's own photos. Returns false if it isn't hers. */
+/** Removes one of the student's own photos (summary kept, now out of date). False if it isn't hers. */
 export async function removeInspirationPhoto(db: Db, userId: string, key: string): Promise<boolean> {
   const { rowCount } = await db.query(
     `update style_profiles
-        set inspiration_paths = array_remove(inspiration_paths, $2),
-            ai_summary = null, ai_summary_hash = null, ai_summary_at = null, updated_at = now()
+        set inspiration_paths = array_remove(inspiration_paths, $2), updated_at = now()
       where user_id = $1 and $2 = any(inspiration_paths)`,
     [userId, key],
   );

@@ -82,7 +82,10 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
     const photos = await Promise.all(s.photos.map(async (key) => ({ key, url: await storage.displayUrl(key) })));
     return {
       photos,
+      /** Onboarding: only a summary of the current photos and answers counts. */
       summary: isCurrent(s) ? s.summary : null,
+      /** My Style: the latest saved analysis, even when photos or answers changed since. */
+      latest: s.summary ? { summary: s.summary, upToDate: isCurrent(s), analyzedAt: s.summaryAt } : null,
       analysesLeft: await analysesLeft(userId),
       limits: { min: MIN_INSPIRATION_PHOTOS, max: MAX_INSPIRATION_PHOTOS },
       /** false when no API key is configured: the page says so honestly. */

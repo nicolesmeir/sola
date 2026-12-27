@@ -110,3 +110,16 @@ describe("fake stylist (tests only)", () => {
     expect(tomorrow.kind === "answer" && tomorrow.answer.outfits[0].item_ids).toEqual(["t1", "b1", "s1", "c1"]);
   });
 });
+
+describe("get_style_profile (My Style edits reach the stylist)", () => {
+  const summary = { aesthetic: "Quiet Luxury", palette: [], key_formulas: [], summary: "x" };
+  const read = async (style: StylistContext["style"]) => JSON.parse(await createToolExecutor(ctx({ style })).run("get_style_profile", {}));
+
+  it("returns her current answers and summary, and says when the summary is older than her answers", async () => {
+    const fresh = await read({ answers: { palette: ["noir-navy"] }, summary, summaryUpToDate: true });
+    expect(fresh).toEqual({ questionnaire: { palette: ["noir-navy"] }, style_summary: summary });
+    const stale = await read({ answers: { palette: ["noir-navy"] }, summary, summaryUpToDate: false });
+    expect(stale.note).toMatch(/follow her current questionnaire answers/);
+    expect((await read({ answers: {}, summary: null })).style_summary).toBe("not analyzed yet");
+  });
+});

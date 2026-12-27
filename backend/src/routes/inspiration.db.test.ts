@@ -129,21 +129,54 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(((await (await call(cookie, "/api/me")).json()) as Json).profile.onboardingStep).toBe("wardrobe");
   });
 
-  it("changing the photos clears the summary; editing the answers makes it stale", async () => {
+  it("changing photos or answers keeps the last analysis but marks it out of date (My Style)", async () => {
     const cookie = await student();
     for (let i = 0; i < 4; i++) await upload(cookie);
     await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
-    const { photos } = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    const view = async () => (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    const { photos, latest } = await view();
+    expect(latest).toMatchObject({ upToDate: true, summary: { aesthetic: "Quiet Luxury & Soft Tailoring" } });
+    expect(Date.parse(latest.analyzedAt)).toBeGreaterThan(Date.now() - 60_000);
 
     expect((await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: photos[0].key } })).status).toBe(200);
-    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).toBeNull();
+    let v = await view();
+    expect(v.summary).toBeNull(); // onboarding needs a fresh analysis
+    expect(v.latest).toMatchObject({ upToDate: false, summary: { aesthetic: "Quiet Luxury & Soft Tailoring" } });
     expect(storage.keys()).not.toContain(photos[0].key);
 
     await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
-    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).not.toBeNull();
+    expect((await view()).latest.upToDate).toBe(true);
     await call(cookie, "/api/style/questionnaire", { method: "PUT", body: { ...answers, palette: ["noir-navy"] } });
-    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).summary).toBeNull();
+    v = await view();
+    expect(v.summary).toBeNull();
+    expect(v.latest.upToDate).toBe(false);
     expect((await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).status).toBe(409);
+  });
+
+  it("My Style after onboarding: edit answers without repeating onboarding, add/remove photos, reanalyze within the limits", async () => {
+    const cookie = await student();
+    for (let i = 0; i < 3; i++) await upload(cookie);
+    await call(cookie, "/api/onboarding/inspiration/complete", { body: { skipAnalysis: true } }); // skipped analysis
+    const token = decodeURIComponent(cookie.split("=")[1]).split(".")[0];
+    await db.owner.query(`update profiles set onboarding_step = 'done' where id = (select "userId" from "session" where token = $1)`, [token]);
+    const me = (await (await call(cookie, "/api/me")).json()) as Json;
+    expect(me.profile.onboardingStep).toBe("done");
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).latest).toBeNull(); // empty state
+
+    const edited = { ...answers, silhouette: ["flowing"] };
+    expect((await call(cookie, "/api/style/questionnaire", { method: "PUT", body: edited })).status).toBe(200);
+    expect(((await (await call(cookie, "/api/style/questionnaire")).json()) as Json).answers).toEqual(edited);
+    expect(((await (await call(cookie, "/api/me")).json()) as Json).profile.onboardingStep).toBe("done"); // not reset
+    expect((await call(cookie, "/api/onboarding/style", { body: edited })).status).toBe(409); // onboarding route stays closed
+
+    expect((await upload(cookie)).status).toBe(201);
+    const before = analyzer.calls;
+    const res = (await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json;
+    expect(res).toMatchObject({ reused: false, analysesLeft: 1 });
+    expect(analyzer.calls).toBe(before + 1);
+    const v = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    expect(v.photos).toHaveLength(4);
+    expect(v.latest.upToDate).toBe(true);
   });
 
   it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {

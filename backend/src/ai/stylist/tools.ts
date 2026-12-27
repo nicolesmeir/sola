@@ -9,7 +9,8 @@ import type { DayWeather, WeatherClient } from "../../weather/weather.js";
 export type StylistItem = { id: string; name: string; category: Category; colors: Color[] };
 export type StylistContext = {
   items: StylistItem[];
-  style: { answers: Record<string, string[]>; summary: unknown | null };
+  /** summaryUpToDate: false when she changed her answers or photos after the analysis. */
+  style: { answers: Record<string, string[]>; summary: unknown | null; summaryUpToDate?: boolean };
   location: { city: string; lat: number; lon: number } | null;
   weather: WeatherClient;
   today: string; // YYYY-MM-DD
@@ -57,7 +58,13 @@ export function createToolExecutor(ctx: StylistContext) {
       return JSON.stringify(items.map((i) => ({ id: i.id, type: i.category, colors: i.colors, name: i.name || i.category })));
     }
     if (name === "get_style_profile") {
-      return JSON.stringify({ questionnaire: ctx.style.answers, style_summary: ctx.style.summary ?? "not analyzed yet" });
+      return JSON.stringify({
+        questionnaire: ctx.style.answers,
+        style_summary: ctx.style.summary ?? "not analyzed yet",
+        ...(ctx.style.summary && ctx.style.summaryUpToDate === false
+          ? { note: "She updated her style answers or inspiration after this summary. Where they differ, follow her current questionnaire answers." }
+          : {}),
+      });
     }
     if (name === "get_weather") {
       if (!ctx.location) return "No city set, so weather isn't available. Style without it.";

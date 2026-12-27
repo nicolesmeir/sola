@@ -1,15 +1,10 @@
 /** Main app navigation, as in the Stitch screens (AI Stylist / My Wardrobe / My Style). */
-export type NavItem = {
-  label: string;
-  icon: string;
-  /** Pages that aren't built yet have no href and are shown as "Soon". */
-  href?: string;
-};
+export type NavItem = { label: string; icon: string; href: string };
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "AI Stylist", icon: "auto_awesome", href: "/stylist" },
   { label: "My Wardrobe", icon: "checkroom", href: "/wardrobe" },
-  { label: "My Style", icon: "palette" },
+  { label: "My Style", icon: "palette", href: "/style" },
 ];
 
 /** True when `pathname` is the item's page or one of its sub-pages. */
