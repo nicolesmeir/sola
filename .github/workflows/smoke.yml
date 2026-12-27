@@ -9,6 +9,8 @@ on:
         description: "Frontend URL to check (https://...)"
         required: true
         default: "https://frontend-dev-34b96cab.up.railway.app"
+  # Railway reports each deploy to GitHub; check the site as soon as a dev deploy succeeds.
+  deployment_status:
   pull_request:
     branches: [dev]
     paths:
@@ -28,6 +30,11 @@ jobs:
     name: Smoke checks (deployed site)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # After a deploy, only for a successful deploy of Railway's `sola / dev` environment.
+    # Add `sola / production` with its URL at release.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'sola / dev')
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +44,6 @@ jobs:
         run: node --test scripts/smoke.test.mjs
       - name: Run the smoke checks
         env:
-          # pull_request runs check the dev environment; manual runs check the URL given.
+          # Deploy and pull_request runs check the dev environment; manual runs check the URL given.
           SMOKE_URL: ${{ github.event.inputs.url || 'https://frontend-dev-34b96cab.up.railway.app' }}
         run: node scripts/smoke.mjs

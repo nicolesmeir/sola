@@ -19,6 +19,8 @@ The first request wakes the services if Railway put them to sleep, which can tak
 
 ## How to run
 
+**Automatically after every `dev` deploy:** Railway reports each deploy to GitHub (the **Deployments** list). When a deploy of `sola / dev` succeeds, the **Smoke checks** workflow runs against the dev site by itself. A failed run shows a red ✗ next to that deploy's commit. At release, add `sola / production` and its URL to `.github/workflows/smoke.yml`.
+
 **From GitHub (no setup):** Actions → **Smoke checks** → **Run workflow**, then enter the frontend URL. The default is `dev`. The workflow also runs on any pull request into `dev` that changes the checks.
 
 > GitHub only shows **Run workflow** once `.github/workflows/smoke.yml` is on the default branch (`main`). Until the next release, use the pull-request run or run it locally.
