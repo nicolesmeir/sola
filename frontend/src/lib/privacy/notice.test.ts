@@ -11,4 +11,9 @@ describe("PRIVACY_NOTICE", () => {
   it("gives a valid contact email", () => {
     expect(PRIVACY_NOTICE.contactEmail).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
   });
+
+  it("promises a short, realistic answer time", () => {
+    expect(PRIVACY_NOTICE.responseDays).toBeGreaterThan(0);
+    expect(PRIVACY_NOTICE.responseDays).toBeLessThanOrEqual(30);
+  });
 });

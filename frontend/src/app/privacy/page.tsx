@@ -8,7 +8,7 @@ const list = "mt-3 list-disc space-y-2 pl-5";
 
 /** Plain-language privacy notice for the pilot: what SOLA keeps, who processes it, and how to delete it. */
 export default function PrivacyPage() {
-  const { lastUpdated, contactEmail, photoLinkMinutes } = PRIVACY_NOTICE;
+  const { lastUpdated, contactEmail, responseDays, analysisLooks } = PRIVACY_NOTICE;
   const updated = new Date(lastUpdated).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const mail = (
     <a href={`mailto:${contactEmail}`} className="underline underline-offset-[3px]">
@@ -43,6 +43,10 @@ export default function PrivacyPage() {
             <h2 id="what" className={h2}>What we keep</h2>
             <ul className={list}>
               <li>Your account: first name, email and password (stored only as a secure hash).</li>
+              <li>
+                Your sign-in session: a session record with the IP address and browser type it was opened from.
+                We also count sign-in attempts per IP address to stop password guessing.
+              </li>
               <li>Your style questionnaire answers and the style analysis made from them.</li>
               <li>Your inspiration photos and clothing photos, with each piece&rsquo;s type, colours and name.</li>
               <li>What you ask the stylist and the outfits it suggests, including the ones you select.</li>
@@ -51,6 +55,7 @@ export default function PrivacyPage() {
                 Simple usage events to measure the pilot, such as &ldquo;a piece was uploaded&rdquo; or &ldquo;an outfit
                 was selected&rdquo;. These hold no photos and none of your messages.
               </li>
+              <li>Daily counters of how many AI requests your account made, so the daily limits work. They hold only your account&rsquo;s internal ID, the day and a number.</li>
             </ul>
           </section>
 
@@ -58,9 +63,12 @@ export default function PrivacyPage() {
             <h2 id="photos" className={h2}>Your photos</h2>
             <p className="mt-3">
               When you upload a photo, we save a new copy of it and remove hidden details such as where and
-              when it was taken. Photos are kept in private storage and shown to you through links that stop
-              working after {photoLinkMinutes} minutes. You can delete a clothing piece or an inspiration photo at
-              any time.
+              when it was taken. Photos are kept in private storage that your browser never contacts. They are
+              shown to you only through SOLA&rsquo;s own address, and only while you are signed in: each time, SOLA
+              checks that the photo is yours. Your browser may keep a copy to load pages faster, but it checks with
+              SOLA again before showing it, so after you log out it can&rsquo;t be shown from that address. No other
+              student can see your photos. You can delete a clothing piece or an inspiration photo at any time, and
+              it is removed from storage too.
             </p>
           </section>
 
@@ -68,18 +76,20 @@ export default function PrivacyPage() {
             <h2 id="who" className={h2}>Services that process your data</h2>
             <ul className={list}>
               <li>
-                <span className="font-medium">Anthropic (Claude)</span> analyses your inspiration photos, suggests
-                the type and colours of a clothing photo, and writes your outfits. The stylist receives the
-                descriptions of your pieces, your answers and your request, not your photos. Under
+                <span className="font-medium">Anthropic (Claude)</span> is our AI provider. For the style analysis it
+                receives the {analysisLooks.min}&ndash;{analysisLooks.max} inspiration looks you choose and your
+                questionnaire answers. To suggest a piece&rsquo;s type, colours and name, it receives that clothing
+                photo. To write your outfits, it receives your message, your pieces&rsquo; names, types and colours,
+                your style answers and summary, and your city and its weather, but not your photos. Under
                 Anthropic&rsquo;s commercial terms, this data is not used to train its models.
               </li>
               <li>
-                <span className="font-medium">Neon</span> hosts the database and <span className="font-medium">Railway</span> runs
-                the app and stores the photos. Both are in the United States.
+                <span className="font-medium">Neon</span> hosts the database, in the United States.{" "}
+                <span className="font-medium">Railway</span> runs the app and keeps the photo storage.
               </li>
               <li>
-                <span className="font-medium">Open-Meteo</span> receives only the location of the city you chose, to
-                get the forecast.
+                <span className="font-medium">Open-Meteo</span> receives the city name you type, to find it, and then
+                only that city&rsquo;s location, to get the forecast.
               </li>
               <li>
                 <span className="font-medium">Google Fonts</span> serves the icon font, so your browser contacts Google
@@ -97,10 +107,16 @@ export default function PrivacyPage() {
           </section>
 
           <section aria-labelledby="delete">
-            <h2 id="delete" className={h2}>Seeing or deleting your data</h2>
+            <h2 id="delete" className={h2}>Getting a copy or deleting your data</h2>
             <p className="mt-3">
-              To get a copy of your data or delete your account, write to us at {mail}. Deleting your account
-              removes your photos, answers, outfits and usage events.
+              Write to us at {mail} from the email you signed up with, and say whether you want a copy of your data
+              or your account deleted. The whole SOLA team reads this inbox. We reply and finish your request within{" "}
+              {responseDays} days. If you write from another address, we first ask you to confirm from your account
+              email, so no one else can ask for your data.
+            </p>
+            <p className="mt-3">
+              Deleting your account removes your photos from storage and your account, answers, outfits, messages and
+              usage events from the database. Only the daily AI counters (an internal ID, a day and a number, no content) are kept.
             </p>
           </section>
         </div>
