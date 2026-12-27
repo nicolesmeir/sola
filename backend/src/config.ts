@@ -1,4 +1,4 @@
-import { STYLIST_MODELS } from "./ai/stylist/agent.js";
+import { STYLIST_MODEL, STYLIST_MODELS } from "./ai/stylist/agent.js";
 import { z } from "zod";
 
 const flag = z.enum(["1"]).optional();
@@ -24,8 +24,8 @@ const schema = z.object({
    * verification reserve. Every call reserves its worst case first and is refused past it.
    */
   AI_TOTAL_BUDGET_USD: z.coerce.number().min(0).max(100).default(4.35),
-  /** The stylist's model: Opus 5.5 (default) or Haiku 5.5 (switch only with the user's approval). */
-  AI_STYLIST_MODEL: z.enum(STYLIST_MODELS).default("claude-opus-5-5"),
+  /** The stylist's model: Haiku 5.5 (default, user decision 2026-12-27) or Opus 5.5. */
+  AI_STYLIST_MODEL: z.enum(STYLIST_MODELS).default(STYLIST_MODEL),
 
   /** Private Railway Bucket for photos (Railway reference variables). */
   BUCKET_ENDPOINT: z.url().optional(),

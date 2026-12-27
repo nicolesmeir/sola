@@ -144,6 +144,24 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
         </p>
       </header>
 
+      {/* Phones show the analysis first, so the gallery is far down: a shortcut to it. */}
+      <a
+        href="#inspiration-looks"
+        onClick={(e) => {
+          e.preventDefault();
+          const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          document.getElementById("inspiration-looks")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+          document.getElementById("looks-title")?.focus({ preventScroll: true });
+        }}
+        className="label-caps mt-space-md inline-flex h-10 items-center gap-2 rounded-full border border-blush bg-surface-bright px-4 text-on-surface transition-colors hover:bg-blush-wash lg:hidden"
+      >
+        <Icon name="photo_library" size={16} className="text-blush-deep" />
+        Manage inspiration looks
+        <span className="text-on-surface-variant normal-case tracking-normal">
+          ({photos.length}/{max})
+        </span>
+      </a>
+
       <div aria-live="polite" className="mt-space-md min-h-6 text-body-sm text-on-surface-variant">
         {analyzing ? "SOLA is studying your looks…" : status}
       </div>
@@ -189,9 +207,9 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
         </section>
 
         {/* Inspiration gallery */}
-        <section aria-labelledby="looks-title" className="lg:order-1 lg:col-span-5">
+        <section id="inspiration-looks" aria-labelledby="looks-title" className="scroll-mt-24 lg:order-1 lg:col-span-5">
           <div className="flex items-baseline justify-between">
-            <h2 id="looks-title" className="label-caps text-on-surface">
+            <h2 id="looks-title" tabIndex={-1} className="label-caps text-on-surface outline-none">
               Inspiration looks
             </h2>
             <p className="label-caps text-on-surface-variant">

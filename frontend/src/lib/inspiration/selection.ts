@@ -11,11 +11,13 @@ export function toggleLook(selected: readonly string[], key: string, gallery: re
   return gallery.filter((k) => next.has(k));
 }
 
-/** The line under "Inspiration looks": how many are chosen, and what's still needed. */
+/**
+ * The line under "Inspiration looks" (wording approved 2026-12-27): how many are selected,
+ * the 3–8 rule, and, once all 8 spots are taken, that one must be deselected first.
+ */
 export function selectionStatus(chosen: number, photos: number, { min, analyze }: { min: number; analyze: number }): string {
   if (photos === 0) return `Add ${min} or more looks. SOLA analyzes up to ${analyze} of them.`;
-  const of = Math.min(analyze, photos);
-  const base = `${chosen} of ${of} ${of === 1 ? "look" : "looks"} chosen for analysis`;
-  if (chosen < min) return `${base}. Choose at least ${min}.`;
-  return photos > analyze ? `${base} (up to ${analyze}).` : `${base}.`;
+  const selected = `${chosen} ${chosen === 1 ? "look" : "looks"} selected · Choose ${min}–${analyze} for analysis.`;
+  if (chosen >= analyze && photos > analyze) return `${selected} All ${analyze} spots are taken: deselect a look to choose another.`;
+  return selected;
 }

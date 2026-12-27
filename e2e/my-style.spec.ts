@@ -163,13 +163,13 @@ test("choose which looks are analyzed: a different choice marks the analysis out
   await skippedAnalysis(page);
   await files(page).setInputFiles(await looks(4));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
-  await expect(page.getByText("4 of 4 looks chosen for analysis.")).toBeVisible();
+  await expect(page.getByText("4 looks selected · Choose 3–8 for analysis.")).toBeVisible();
   await page.getByRole("button", { name: "Analyze my style" }).click();
   await expect(page.getByRole("heading", { name: "Quiet Luxury & Soft Tailoring" })).toBeVisible();
   await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
 
   await page.getByRole("button", { name: "Look 4 is in the analysis. Remove it from the analysis" }).click();
-  await expect(page.getByText("3 of 4 looks chosen for analysis.")).toBeVisible();
+  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
   await expect(page.getByText("Out of date")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add look 4 to the analysis" })).toBeEnabled(); // saved
   await page.reload();
@@ -179,6 +179,21 @@ test("choose which looks are analyzed: a different choice marks the analysis out
   await page.getByRole("button", { name: "Add look 4 to the analysis" }).click();
   await expect(page.getByText("Out of date")).toHaveCount(0);
   await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+});
+
+test("on phones, a shortcut near the top takes her to the inspiration looks", async ({ page, isMobile }) => {
+  await skippedAnalysis(page);
+  const shortcut = page.getByRole("link", { name: /Manage inspiration looks/ });
+  if (!isMobile) {
+    await expect(shortcut).toBeHidden(); // the gallery is already beside the analysis
+    return;
+  }
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toContainText("(0/15)");
+  await expect(page.locator("#looks-title")).not.toBeInViewport();
+  await shortcut.click();
+  await expect(page.locator("#looks-title")).toBeInViewport();
+  await expect(page.locator("#looks-title")).toBeFocused();
 });
 
 test("My Style with an analysis has no WCAG 2.0 A/AA violations", async ({ page }) => {

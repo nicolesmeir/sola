@@ -79,7 +79,7 @@ test("removing a look clears the summary; up to 15 looks, of which the student c
   await toInspirationStep(page);
   await fileInput(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(3);
-  await expect(page.getByText("3 of 3 looks chosen for analysis.")).toBeVisible();
+  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
   await page.getByRole("button", { name: "Analyze my style" }).click();
   await expect(page.getByText("Analysis complete")).toBeVisible();
 
@@ -94,26 +94,26 @@ test("removing a look clears the summary; up to 15 looks, of which the student c
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(15, { timeout: 90_000 });
   await expect(page.locator("main").getByRole("alert")).toHaveText("Only 15 looks fit, so 1 photo was left out.");
   await expect(fileInput(page)).toBeDisabled();
-  await expect(page.getByText("8 of 8 looks chosen for analysis (up to 8).")).toBeVisible();
+  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Look \d+ is in the analysis/ })).toHaveCount(8);
-  await expect(page.getByRole("button", { name: /the analysis is full$/ })).toHaveCount(7);
-  for (const full of await page.getByRole("button", { name: /the analysis is full$/ }).all()) await expect(full).toBeDisabled();
+  await expect(page.getByRole("button", { name: /the analysis is full, deselect a look first$/ })).toHaveCount(7);
+  for (const full of await page.getByRole("button", { name: /the analysis is full, deselect a look first$/ }).all()) await expect(full).toBeDisabled();
 
   // Swap one look: take look 1 out, then add look 12.
   await page.getByRole("button", { name: "Look 1 is in the analysis. Remove it from the analysis" }).click();
-  await expect(page.getByText("7 of 8 looks chosen for analysis (up to 8).")).toBeVisible();
+  await expect(page.getByText("7 looks selected · Choose 3–8 for analysis.")).toBeVisible();
   const add12 = page.getByRole("button", { name: "Add look 12 to the analysis" });
   await expect(add12).toBeEnabled(); // the first change is saved
   await add12.click();
   const in12 = page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" });
   await expect(in12).toHaveAttribute("aria-pressed", "true");
   await expect(in12).toBeEnabled(); // saved
-  await expect(page.getByText("8 of 8 looks chosen for analysis (up to 8).")).toBeVisible();
+  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
 
   // Saved: the same choice after a reload.
   await page.reload();
   await expect(page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Look 1: the analysis is full" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Look 1: the analysis is full, deselect a look first" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Analyze my style" })).toBeEnabled();
 });
 

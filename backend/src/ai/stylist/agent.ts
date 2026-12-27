@@ -17,12 +17,16 @@ import { AiBudgetExhausted, guarded, type SpendGuard } from "../spend-guard.js";
 import { STYLIST_PROMPT_VERSION, STYLIST_SYSTEM, stylistUserText } from "../prompts/stylist.js";
 import { createToolExecutor, STYLIST_TOOLS, type StylistContext } from "./tools.js";
 
-/** Verified 2026-12-21: images, tool use and structured outputs on claude-opus-5-5. */
-export const STYLIST_MODEL = "claude-opus-5-5";
+/**
+ * The stylist runs on Haiku 5.5 (user decision 2026-12-27, after the 2026-12-26 test:
+ * $0.001 vs $0.036 per request, 6.7 s vs 10.4 s). Opus 5.5 stays available via
+ * AI_STYLIST_MODEL; style analysis keeps Opus and clothing tagging keeps Haiku.
+ */
+export const STYLIST_MODEL = "claude-haiku-5-5";
 /**
  * Models the stylist may run on (AI_STYLIST_MODEL). Verified 2026-12-26 in Anthropic's docs:
  * Haiku 5.5 supports strict tools, structured outputs with tools and the effort parameter,
- * so the same request works on both. Opus stays the default until the user switches.
+ * so the same request works on both.
  */
 export const STYLIST_MODELS = ["claude-opus-5-5", "claude-haiku-5-5"] as const;
 export type StylistModel = (typeof STYLIST_MODELS)[number];

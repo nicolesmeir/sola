@@ -17,12 +17,17 @@ describe("toggleLook", () => {
 
 describe("selectionStatus", () => {
   const limits = { min: 3, analyze: 8 };
-  it("says how many looks are chosen and what's still needed", () => {
+  it("says how many looks are selected and the 3–8 rule", () => {
     expect(selectionStatus(0, 0, limits)).toBe("Add 3 or more looks. SOLA analyzes up to 8 of them.");
-    expect(selectionStatus(2, 2, limits)).toBe("2 of 2 looks chosen for analysis. Choose at least 3.");
-    expect(selectionStatus(1, 5, limits)).toBe("1 of 5 looks chosen for analysis. Choose at least 3.");
-    expect(selectionStatus(5, 5, limits)).toBe("5 of 5 looks chosen for analysis.");
-    expect(selectionStatus(8, 12, limits)).toBe("8 of 8 looks chosen for analysis (up to 8).");
-    expect(selectionStatus(6, 12, limits)).toBe("6 of 8 looks chosen for analysis (up to 8).");
+    expect(selectionStatus(1, 5, limits)).toBe("1 look selected · Choose 3–8 for analysis.");
+    expect(selectionStatus(5, 5, limits)).toBe("5 looks selected · Choose 3–8 for analysis.");
+    expect(selectionStatus(6, 12, limits)).toBe("6 looks selected · Choose 3–8 for analysis.");
+    expect(selectionStatus(8, 8, limits)).toBe("8 looks selected · Choose 3–8 for analysis."); // nothing left to choose
+  });
+
+  it("once all 8 spots are taken, says to deselect a look before choosing another", () => {
+    expect(selectionStatus(8, 12, limits)).toBe(
+      "8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.",
+    );
   });
 });

@@ -24,8 +24,14 @@ export function AnalysisChip({
       onClick={onToggle}
       disabled={busy || blocked}
       aria-pressed={chosen}
-      aria-label={chosen ? `Look ${n} is in the analysis. Remove it from the analysis` : blocked ? `Look ${n}: the analysis is full` : `Add look ${n} to the analysis`}
-      title={blocked ? "SOLA analyzes up to 8 looks. Remove one to add another." : undefined}
+      aria-label={
+        chosen
+          ? `Look ${n} is in the analysis. Remove it from the analysis`
+          : blocked
+            ? `Look ${n}: the analysis is full, deselect a look first`
+            : `Add look ${n} to the analysis`
+      }
+      title={blocked ? "All 8 analysis spots are taken. Deselect a look to choose this one." : undefined}
       className={`label-caps absolute bottom-2 left-2 inline-flex h-8 items-center gap-1 rounded-full px-2.5 shadow-sm transition-colors disabled:cursor-not-allowed ${
         chosen
           ? "bg-primary-container text-white hover:bg-[#363432]"
