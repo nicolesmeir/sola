@@ -10,7 +10,7 @@
 export const ACCESSIBILITY_STATEMENT = {
   lastUpdated: "2026-12-27",
   coordinator: {
-    name: "Aseel Odeh",
+    name: "SOLA team",
     email: "solaoutfits@gmail.com",
     phone: "", // optional
   },
