@@ -32,6 +32,15 @@ test.describe("site chrome", () => {
     await expect(page).toHaveTitle("Accessibility statement — SOLA");
   });
 
+  test("footer links to the privacy page", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Privacy", exact: true }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page).toHaveTitle("Privacy — SOLA");
+    await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "solaoutfits@gmail.com" })).toHaveAttribute("href", "mailto:solaoutfits@gmail.com");
+  });
+
   test("skip link moves focus to the main content", async ({ page, isMobile }) => {
     test.skip(isMobile, "keyboard navigation is a desktop concern");
     await page.goto("/login");
