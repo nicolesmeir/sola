@@ -4,18 +4,20 @@ SOLA is an AI personal stylist for university students. You upload photos of clo
 
 See [PRD.md](PRD.md) for the full product requirements.
 
-**Live dev version:** https://frontend-dev-34b96cab.up.railway.app (test data only; the server sleeps when idle, so the first load can take up to a minute)
+**Live dev version:** https://frontend-dev-34b96cab.up.railway.app (test data only; the server sleeps when idle, so the first load can take up to a minute while SOLA shows "Getting your atelier ready…")
+
+**Production:** not released yet. The production URL will be added here at release (planned for the final version, January 2027).
 
 ## What a student can do
 
 1. **Sign up** with email and password.
-2. **Style questionnaire:** four quick questions about her everyday aesthetic, colours, fit and where she spends her week.
+2. **Style questionnaire:** four quick questions, illustrated with SOLA's own line drawings: her everyday aesthetic, colours, fit and where she spends her week.
 3. **Inspiration:** upload 3 to 8 looks she loves. Claude turns them into a style analysis: her aesthetic, colour palette and outfit formulas (she can also skip this and analyze later).
-4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended). Each piece gets a type and colours, and she can correct them in one tap.
+4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended, up to 100), several photos at a time. Claude suggests each piece's type, colours and name, and she can correct them in one tap.
 5. **Review** her style and wardrobe, then **Start Styling**.
-6. **AI Stylist:** describe the day ("classes, then dinner with friends"), optionally add her city for the weather, and get outfit collages made only from her own photos.
-7. **My Wardrobe:** see, filter and edit every piece at any time.
-8. **My Style:** see her style analysis, add or remove inspiration looks, edit her answers and reanalyze.
+6. **AI Stylist:** a chat where she describes the day ("classes, then dinner with friends") or taps an occasion chip. With her city added, SOLA checks the weather. She gets 1 to 3 outfit collages made only from her own photos, each with a short reason, and taps **Select outfit** on the one she wears.
+7. **My Wardrobe:** see, filter by type, add, edit and delete pieces (with a confirmation) at any time.
+8. **My Style:** see her style analysis (aesthetic, colour palette, outfit formulas), add or remove inspiration looks, edit her questionnaire answers without repeating onboarding, and reanalyze. After changes, the old analysis is marked out of date and the stylist follows her current answers.
 
 Photos stay private to each student's account. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://frontend-dev-34b96cab.up.railway.app/accessibility).
 
@@ -29,17 +31,23 @@ Photos stay private to each student's account. The site follows Israeli Standard
 | **Inspiration upload** | **Wardrobe setup** |
 | ![Show SOLA your style: upload 3 to 8 inspiration images](docs/screenshots/03-inspiration.jpg) | ![Build your wardrobe with ease: 10 of 10 pieces](docs/screenshots/04-wardrobe-setup.jpg) |
 | **AI Stylist** | **Weather by city** |
-| ![AI Stylist: what are we dressing for today?](docs/screenshots/05-stylist.jpg) | ![AI Stylist: add your city for the weather](docs/screenshots/06-weather-city.jpg) |
+| ![AI Stylist chat: what are we dressing for today? (the student's city is blurred)](docs/screenshots/05-stylist.jpg) | ![AI Stylist: add your city for the weather](docs/screenshots/06-weather-city.jpg) |
 | **My Style: AI style analysis** | |
 | ![My Style: your personal aesthetic, Polished Off-Duty Classics, with a style summary](docs/screenshots/07-my-style.jpg) | |
 
 ## Tech stack
 
-- **Frontend (`frontend/`):** Next.js (App Router, TypeScript) + Tailwind CSS
-- **Backend (`backend/`):** Node + TypeScript API (Hono): accounts and login (Better Auth), profile, onboarding, wardrobe and stylist
-- **Database:** Neon Postgres. **Photo storage:** a private Railway Bucket; photos are re-encoded without location data and shown through short-lived links
-- **AI:** Anthropic Claude API (style analysis, clothing tagging, outfit generation)
-- **Hosting:** Railway (`dev` and `production` environments)
+| Part | Technology |
+|---|---|
+| **Frontend** (`frontend/`) | Next.js 16 (App Router, TypeScript), Tailwind CSS v4, the Quiet Atelier design system |
+| **Backend** (`backend/`) | Node 24 + TypeScript API with Hono. It's called only by the frontend's server code and is never public |
+| **Accounts** | Better Auth: email and password, 7-day sessions in `__Secure-`, HttpOnly, SameSite=Lax cookies, rate-limited sign-in and sign-up |
+| **Database** | Neon Postgres: separate `dev` and `production` branches, and a restricted runtime role that can't change the schema |
+| **Photo storage** | A private Railway Bucket. Photos are re-encoded without location data and shown through 10-minute links |
+| **AI** | Anthropic Claude: Opus 5.5 for style analysis and the stylist (with tools for wardrobe, style and weather), Haiku 5.5 for clothing tagging. Outputs are validated, with daily limits per student and overall |
+| **Weather** | Open-Meteo forecasts and city search (only the city is used, never the exact location) |
+| **Hosting** | Railway: a public `frontend` and a private `backend` (private networking) per environment, `dev` ← `dev` and `production` ← `main` |
+| **Quality** | Vitest unit tests, Playwright E2E tests (desktop, mobile, axe WCAG AA), GitHub Actions CI, CodeQL and a secret scan |
 
 ## Project layout
 
