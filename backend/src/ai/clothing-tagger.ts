@@ -8,7 +8,7 @@ import { AiBudgetExhausted, guarded, type SpendGuard } from "./spend-guard.js";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
-import { CATEGORIES, COLORS, MAX_ITEM_COLORS, MAX_ITEM_NAME, type Category, type Color } from "../domain/wardrobe.js";
+import { CATEGORIES, COLORS, isAccessoryName, MAX_ITEM_COLORS, MAX_ITEM_NAME, type Category, type Color } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
 import { CLOTHING_TAGGING_SYSTEM, CLOTHING_TAGGING_USER, TAGGING_PROMPT_VERSION } from "./prompts/clothing-tagging.js";
 
@@ -34,10 +34,16 @@ export interface ClothingTagger {
   tag(image: Buffer): Promise<TagResult>;
 }
 
-/** Keeps only what SOLA can store: known colors, no duplicates, a trimmed name. */
+/**
+ * Keeps only what SOLA can store: known colors, no duplicates, a trimmed name. Watches,
+ * bracelets, rings, necklaces/chains and hats/caps always get the "accessory" type, whatever
+ * type the model picked. Only AI suggestions pass through here: a student's own edit
+ * (PATCH /api/wardrobe/:id) is saved exactly as she chose it.
+ */
 export function cleanTags(out: z.infer<typeof taggingOutput>): ClothingTags {
   const colors = [...new Set(out.colors)].slice(0, MAX_ITEM_COLORS);
-  return { category: out.category, colors, name: out.name.trim().replace(/\s+/g, " ").slice(0, MAX_ITEM_NAME) };
+  const name = out.name.trim().replace(/\s+/g, " ").slice(0, MAX_ITEM_NAME);
+  return { category: isAccessoryName(name) ? "accessory" : out.category, colors, name };
 }
 
 export function createClaudeClothingTagger(
