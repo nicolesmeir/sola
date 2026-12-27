@@ -63,4 +63,6 @@ Work on a feature branch made from `dev`, then open a pull request into `dev`. S
 
 Deployment (Railway, `production` ← `main`, `dev` ← `dev`): see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+Pilot metrics (what is logged and the query for each target): see [docs/METRICS.md](docs/METRICS.md).
+
 Never commit real API keys. They belong in `frontend/.env.local` and `backend/.env`, which git ignores.
