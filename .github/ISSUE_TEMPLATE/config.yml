@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Pilot feedback or a question from a student
+    url: mailto:solaoutfits@gmail.com
+    about: Pilot students can write to the SOLA team by email instead of opening an issue.

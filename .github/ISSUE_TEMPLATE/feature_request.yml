@@ -1,0 +1,32 @@
+name: Feature idea
+description: Suggest an improvement to SOLA
+title: "Idea: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SOLA's v1 scope is in `CLAUDE.md` (MVP scope). Shopping links, a native app and payments are out of scope for v1.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve for the student?
+      placeholder: e.g. In the morning I don't have time to…
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - Part of the MVP (must have)
+        - Nice to have
+        - Not sure
+    validations:
+      required: true

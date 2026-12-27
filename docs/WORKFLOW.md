@@ -32,3 +32,6 @@
 - E2E runs **over HTTPS** like Railway: a test-only TLS proxy (`scripts/https-proxy.mjs`, throwaway self-signed cert, needs `openssl`) on :3443 in front of the frontend (:3100) and backend (:4100). Browsers then enforce real `__Secure-` cookie rules (see `e2e/session-cookies.spec.ts`). To run it against a deployed **dev** environment: `E2E_BASE_URL=https://<dev-url> npm run test:e2e`. The backend specs are skipped there, because the backend is private. Never point it at production.
 - First time only: `npx playwright install chromium`.
 - Tests never use real user data. Each test creates its own throwaway accounts on a dev or test database.
+
+## Reporting bugs and ideas
+Open a GitHub issue with the **Bug report** or **Feature idea** form (`.github/ISSUE_TEMPLATE/`). The forms ask for the screen, environment and steps, so a bug can be reproduced without a back-and-forth. The repository is public: never attach clothing or inspiration photos, emails or passwords. Pilot students write to solaoutfits@gmail.com instead. A fix links its issue in the PR (`Fixes #12`), which closes the issue when the PR is merged.

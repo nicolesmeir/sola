@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in SOLA doesn't work as expected
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **don't attach clothing or inspiration photos, emails or passwords** — this repository is public.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Sign up / log in
+        - Onboarding (questionnaire, inspiration, wardrobe, review)
+        - Stylist chat / outfits
+        - My wardrobe
+        - My Style
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - dev (https://frontend-dev-34b96cab.up.railway.app)
+        - production
+        - local (npm run dev)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the stylist
+        2. Type "classes today, comfy but stylish"
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone 15, Safari / Windows laptop, Chrome
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or error messages
+      description: Crop out personal photos and details before attaching.
