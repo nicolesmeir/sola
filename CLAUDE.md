@@ -11,7 +11,7 @@ Female university students aged 18–25 with busy academic and social schedules.
 ## MVP scope
 
 ### Must have
-1. **User accounts** — register, log in; wardrobe and style profile saved securely per user.
+1. **User accounts** — register, log in; wardrobe and style profile saved securely per user. **Account** page (`/account`, from the avatar menu): change first name, change password (signs out other devices), delete the account (password required; deletes her photos from the bucket, then every row by cascade).
 2. **Digital wardrobe** — upload individual clothing photos, view saved wardrobe, start small (~10 items) and grow over time.
 3. **Automatic AI clothing recognition** — AI identifies each uploaded item and categorizes it by **type** and **color**; user can correct misclassifications.
 4. **Personal style profile** — user uploads inspiration images (AI extracts preferred styles, colors, combinations) and completes a style questionnaire. **My Style** (`/style`) shows the analysis (aesthetic, palette, outfit formulas), the inspiration gallery (up to 15 looks; the student chooses 3–8 of them for the AI analysis, marked "In analysis") and the answers (edit at `/style/preferences`, no onboarding repeat); reanalysis only on the student's click, same limits. Changing photos or answers keeps the last analysis but marks it out of date, and the stylist then follows her current answers.
@@ -76,7 +76,7 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 
 ## Auth and the frontend↔backend boundary
 - **The browser never calls the backend.** Server Components and Server Actions call it through `frontend/src/lib/api/backend.ts`, which forwards only SOLA's session cookie (`sola.session_token`, `__Secure-` over HTTPS), the request Origin, and the visitor IP (`x-sola-client-ip`, one address). Auth cookies from the backend are relayed with `relayAuthCookies`. The backend has no public domain on Railway.
-- Better Auth (`backend/src/auth.ts`): email + password, **no email verification** (pilot decision), 7-day sessions refreshed daily, HttpOnly + SameSite=Lax cookies, DB-backed rate limits (sign-in/sign-up 5/min per IP), and server-side sign-up validation with the same copy as the form.
+- Better Auth (`backend/src/auth.ts`): email + password, **no email verification** (pilot decision), 7-day sessions refreshed daily, HttpOnly + SameSite=Lax cookies, DB-backed rate limits (sign-in/sign-up/change-password/delete-user 5/min per IP), and server-side validation with the same copy as the forms (sign-up, `update-user` name only, `change-password` always revoking other sessions, `delete-user` always with the password; email-link deletion and email change are refused).
 - Every non-GET backend request (auth included) must carry the frontend's exact Origin (`BETTER_AUTH_URL`). Every `/api/*` app route requires a session, and the user id **always** comes from the session.
 - Onboarding moves forward only through step-specific endpoints (e.g. `POST /api/onboarding/style` saves answers and advances). There is deliberately no generic "advance" endpoint.
 - Auth cookies are set and **deleted** only through `authCookieAttributes`/`authCookieDeletion` (`lib/auth/cookies.ts`). Never `cookies().delete()`: it sends no `Secure`, and browsers silently keep `__Secure-` cookies.

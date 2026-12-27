@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { claimWarmUp, warmBackend } from "@/lib/api/warm";
 import { SESSION_COOKIE_NAMES } from "@/lib/auth/cookies";
 
-const APP_PREFIXES = ["/stylist", "/wardrobe", "/style", "/onboarding"];
+const APP_PREFIXES = ["/stylist", "/wardrobe", "/style", "/onboarding", "/account"];
 const AUTH_PAGES = ["/", "/login", "/signup"];
 
 /**

@@ -20,6 +20,11 @@ export async function ensureProfile(db: Db, userId: string, displayName: string 
   );
 }
 
+/** Keeps the profile's display name in step with the account name (renamed on the Account page). */
+export async function setDisplayName(db: Db, userId: string, displayName: string): Promise<void> {
+  await db.query("update profiles set display_name = $2 where id = $1", [userId, displayName]);
+}
+
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const { rows } = await db.query<{ display_name: string | null; onboarding_step: OnboardingStep }>(
     "select display_name, onboarding_step from profiles where id = $1",

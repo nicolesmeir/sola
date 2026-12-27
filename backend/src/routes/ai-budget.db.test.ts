@@ -54,7 +54,7 @@ describe.skipIf(!TEST_DATABASE_URL)("AI budget end to end (real agent + guard + 
 
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
-    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, storage });
   });
   afterAll(async () => db?.cleanup());
   beforeEach(async () => {

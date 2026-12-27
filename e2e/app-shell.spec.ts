@@ -82,6 +82,9 @@ test("the account menu works from the keyboard", async ({ page, isMobile }) => {
   await avatar.focus();
   await page.keyboard.press("Enter");
   await expect(avatar).toHaveAttribute("aria-expanded", "true");
+  // Focus moves to the first item, Account; Tab reaches Log out.
+  await expect(page.getByRole("link", { name: "Account", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Log out" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(avatar).toHaveAttribute("aria-expanded", "false");

@@ -57,7 +57,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
 
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
-    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, storage });
     app = createApp({ auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer, aiGlobalDailyLimit: 40, tagger: null, tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60 });
     photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
   });

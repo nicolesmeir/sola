@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { Icon } from "@/components/ui/Icon";
 
-/** Avatar button (top right, as in Stitch) opening a small account menu with Log out. */
+/** Avatar button (top right, as in Stitch) opening a small account menu: Account and Log out. */
 export function AccountMenu({ initial, name }: { initial: string | null; name: string | null }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -56,6 +57,13 @@ export function AccountMenu({ initial, name }: { initial: string | null; name: s
           {name && (
             <p className="px-3 pt-2 pb-3 font-serif text-title-editorial text-on-surface">{name}</p>
           )}
+          <Link
+            href="/account"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-body-sm text-on-surface hover:bg-blush-wash"
+          >
+            <Icon name="manage_accounts" size={18} /> Account
+          </Link>
           <LogoutButton
             withIcon
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-body-sm text-on-surface hover:bg-blush-wash"

@@ -27,7 +27,7 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
 
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
-    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, storage });
     photo = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#f3ede2" } }).jpeg().toBuffer();
   });
   afterAll(async () => db?.cleanup());

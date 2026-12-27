@@ -7,6 +7,7 @@ import type { ClothingTagger } from "./ai/clothing-tagger.js";
 import type { Stylist } from "./ai/stylist/agent.js";
 import type { StyleAnalyzer } from "./ai/style-analyzer.js";
 import type { TxDb } from "./db/repos/ai-usage.js";
+import { accountSummary } from "./db/repos/account.js";
 import { advanceOnboarding, ensureProfile, getProfile, getQuestionnaire, saveQuestionnaire } from "./db/repos/profiles.js";
 import { answersSchema } from "./domain/questionnaire.js";
 import { safeErrorSummary } from "./log.js";
@@ -98,7 +99,7 @@ export function createApp({
     await next();
   });
 
-  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*", "/api/stylist", "/api/stylist/*", "/api/outfits/*", "/api/weather/*", "/api/profile/*"]) {
+  for (const path of ["/api/me", "/api/style/*", "/api/onboarding/*", "/api/inspiration", "/api/inspiration/*", "/api/wardrobe", "/api/wardrobe/*", "/api/stylist", "/api/stylist/*", "/api/outfits/*", "/api/weather/*", "/api/profile/*", "/api/account/*"]) {
     app.use(path, requireTrustedOrigin, requireUser);
   }
 
@@ -119,6 +120,11 @@ export function createApp({
       profile = await getProfile(db, user.id);
     }
     return c.json({ user: { name: user.name, email: user.email }, profile });
+  });
+
+  /** Account page: what deleting the account would remove (counts only). */
+  app.get("/api/account/summary", async (c) => {
+    return c.json(await accountSummary(db, c.get("user").id));
   });
 
   app.get("/api/style/questionnaire", async (c) => {

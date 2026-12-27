@@ -36,7 +36,6 @@ try {
   process.exit(1);
 }
 
-const auth = createAuth({ db, secret: config.BETTER_AUTH_SECRET, baseURL: config.BETTER_AUTH_URL });
 const services = chooseServices(config);
 const storage =
   services.storage === "bucket"
@@ -48,6 +47,7 @@ const storage =
         secretAccessKey: config.BUCKET_SECRET_ACCESS_KEY!,
       })
     : createMemoryStorage();
+const auth = createAuth({ db, secret: config.BETTER_AUTH_SECRET, baseURL: config.BETTER_AUTH_URL, storage });
 // Every Claude call goes through the persistent AI budget (ai_spend), per feature.
 const spend = (feature: AiFeature) =>
   createSpendGuard(db, { budgetUsd: config.AI_TOTAL_BUDGET_USD, test: services.ai === "fake", feature });

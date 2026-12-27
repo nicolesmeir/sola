@@ -24,7 +24,7 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
 
   beforeAll(async () => {
     db = await createTestDb({ withAppRole: true });
-    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+    auth = createAuth({ db: db.app!, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, storage });
   });
   afterAll(async () => db?.cleanup());
 
