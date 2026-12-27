@@ -138,7 +138,10 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
       return c.json({ error: COPY.full }, 409);
     }
     const after = await getStyleState(db, userId);
-    return c.json({ key, url: await storage.displayUrl(key), selected: after?.selected.includes(key) ?? false }, 201);
+    return c.json(
+      { key, url: await storage.displayUrl(key), selected: after?.selected.includes(key) ?? false, upToDate: after ? isCurrent(after) : false },
+      201,
+    );
   });
 
   /** Choose which looks (up to 8) the AI analyzes. Body: { keys: string[] }. */
@@ -164,7 +167,9 @@ export function inspirationRoutes({ db, storage, analyzer, aiGlobalDailyLimit, a
       return c.json({ error: "Photo not found" }, 404);
     }
     await storage.delete(key).catch((err) => console.error(`[storage] delete failed: ${safeErrorSummary(err)}`));
-    return c.json({ ok: true });
+    // Whether the saved analysis still matches (e.g. back to the analyzed looks after a delete).
+    const after = await getStyleState(db, userId);
+    return c.json({ ok: true, upToDate: after ? isCurrent(after) : false });
   });
 
   app.post("/api/onboarding/inspiration/analyze", async (c) => {

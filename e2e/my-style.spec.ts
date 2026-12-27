@@ -181,6 +181,24 @@ test("choose which looks are analyzed: a different choice marks the analysis out
   await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
 });
 
+test("adding a look marks the analysis out of date, and deleting it again shows up to date without a reload", async ({ page }) => {
+  await skippedAnalysis(page);
+  await files(page).setInputFiles(await looks(3));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
+  await page.getByRole("button", { name: "Analyze my style" }).click();
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+
+  await files(page).setInputFiles(await looks(1));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
+  await expect(page.getByText("Out of date")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete look 4" }).click();
+  await page.getByRole("dialog", { name: "Delete look 4?" }).getByRole("button", { name: "Delete look" }).click();
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
+  await expect(page.getByText("Out of date")).toHaveCount(0); // no reload needed
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+});
+
 test("on phones, a shortcut near the top takes her to the inspiration looks", async ({ page, isMobile }) => {
   await skippedAnalysis(page);
   const shortcut = page.getByRole("link", { name: /Manage inspiration looks/ });
