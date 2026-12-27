@@ -33,6 +33,9 @@ begin
   -- AI style analysis: daily usage counters and per-user locks (spending safeguards)
   execute format('grant select, insert, update, delete on %I.ai_usage_daily, %I.ai_analysis_locks to %I', s, s, r);
 
+  -- Persistent AI budget ledger (reserve → settle or release)
+  execute format('grant select, insert, update, delete on %I.ai_spend to %I', s, r);
+
   -- Pilot events: write-only (the identity column needs its sequence)
   execute format('grant insert on %I.events to %I', s, r);
   execute format('grant usage on all sequences in schema %I to %I', s, r);

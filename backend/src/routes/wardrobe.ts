@@ -10,6 +10,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { ClothingTagger, ClothingTags } from "../ai/clothing-tagger.js";
 import { TaggingUnavailable } from "../ai/clothing-tagger.js";
+import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { refundAiCall, reserveAiCall, type TxDb, type Usage } from "../db/repos/ai-usage.js";
 import { recordEvent } from "../db/repos/events.js";
 import { advanceOnboarding, getProfile } from "../db/repos/profiles.js";
@@ -134,7 +135,7 @@ export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTes
           } else tagging = "unrecognized";
         } catch (err) {
           await refundAiCall(db, userId, slot.day, usage);
-          if (!(err instanceof TaggingUnavailable)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
+          if (!(err instanceof TaggingUnavailable || err instanceof AiBudgetExhausted)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
           tagging = "unavailable";
         }
       }

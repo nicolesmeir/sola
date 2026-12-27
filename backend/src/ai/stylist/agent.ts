@@ -13,11 +13,19 @@ import { z } from "zod";
 import { requestedCount, type ProposedOutfit } from "../../domain/outfits.js";
 import { CATEGORIES, type Category } from "../../domain/wardrobe.js";
 import { safeErrorSummary } from "../../log.js";
+import { AiBudgetExhausted, guarded, type SpendGuard } from "../spend-guard.js";
 import { STYLIST_PROMPT_VERSION, STYLIST_SYSTEM, stylistUserText } from "../prompts/stylist.js";
 import { createToolExecutor, STYLIST_TOOLS, type StylistContext } from "./tools.js";
 
 /** Verified 2026-12-21: images, tool use and structured outputs on claude-opus-5-5. */
 export const STYLIST_MODEL = "claude-opus-5-5";
+/**
+ * Models the stylist may run on (AI_STYLIST_MODEL). Verified 2026-12-26 in Anthropic's docs:
+ * Haiku 5.5 supports strict tools, structured outputs with tools and the effort parameter,
+ * so the same request works on both. Opus stays the default until the user switches.
+ */
+export const STYLIST_MODELS = ["claude-opus-5-5", "claude-haiku-5-5"] as const;
+export type StylistModel = (typeof STYLIST_MODELS)[number];
 const MAX_TURNS = 4;
 const MAX_OUTPUT_TOKENS = 3000;
 
@@ -46,7 +54,12 @@ export interface Stylist {
 
 export function createClaudeStylist(
   apiKey: string,
-  { log = console.error, fetch }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch } = {},
+  {
+    log = console.error,
+    fetch,
+    model = STYLIST_MODEL,
+    spend,
+  }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch; model?: StylistModel; spend?: SpendGuard } = {},
 ): Stylist {
   const client = new Anthropic({ apiKey, timeout: 90_000, maxRetries: 1, ...(fetch ? { fetch } : {}) });
   return {
@@ -60,15 +73,18 @@ export function createClaudeStylist(
       for (let turn = 0; turn < MAX_TURNS; turn++) {
         let res: Anthropic.Message;
         try {
-          res = await client.messages.create({
-            model: STYLIST_MODEL,
+          const params = {
+            model,
             max_tokens: MAX_OUTPUT_TOKENS,
             system: STYLIST_SYSTEM,
             tools: STYLIST_TOOLS,
-            output_config: { effort: "medium", format: zodOutputFormat(answerSchema) },
+            output_config: { effort: "medium" as const, format: zodOutputFormat(answerSchema) },
             messages,
-          });
+          };
+          res = await guarded(spend, params, () => client.messages.create(params));
         } catch (err) {
+          // Budget used up before the first call: nothing billed, say so honestly.
+          if (err instanceof AiBudgetExhausted && turn === 0) throw err;
           log(`[ai] stylist call failed (turn ${turn + 1}): ${safeErrorSummary(err)}`);
           // The first call failing means nothing was billed; later turns were.
           if (turn === 0) throw new StylistUnavailable("request failed");
@@ -89,7 +105,7 @@ export function createClaudeStylist(
           continue;
         }
 
-        log(`[ai] stylist done (${STYLIST_PROMPT_VERSION}): turns=${turn + 1} stop=${res.stop_reason} in=${inTokens} out=${outTokens}`);
+        log(`[ai] stylist done (${STYLIST_PROMPT_VERSION}, ${model}): turns=${turn + 1} stop=${res.stop_reason} in=${inTokens} out=${outTokens}`);
         if (res.stop_reason === "refusal") return { kind: "refused" };
         if (res.stop_reason !== "end_turn") return { kind: "unusable", reason: `stopped: ${res.stop_reason}` };
         const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");

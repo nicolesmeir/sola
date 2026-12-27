@@ -4,6 +4,7 @@
  * Tests and local E2E use createFakeClothingTagger(); deployed backends refuse the fake.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { AiBudgetExhausted, guarded, type SpendGuard } from "./spend-guard.js";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
@@ -41,29 +42,35 @@ export function cleanTags(out: z.infer<typeof taggingOutput>): ClothingTags {
 
 export function createClaudeClothingTagger(
   apiKey: string,
-  { log = console.error, fetch }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch } = {},
+  {
+    log = console.error,
+    fetch,
+    spend,
+  }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch; spend?: SpendGuard } = {},
 ): ClothingTagger {
   const client = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 1, ...(fetch ? { fetch } : {}) });
   return {
     async tag(image) {
       let res;
       try {
-        res = await client.messages.create({
+        const params = {
           model: TAGGING_MODEL,
           max_tokens: MAX_OUTPUT_TOKENS,
           system: CLOTHING_TAGGING_SYSTEM,
-          output_config: { effort: "low", format: zodOutputFormat(taggingOutput) },
+          output_config: { effort: "low" as const, format: zodOutputFormat(taggingOutput) },
           messages: [
             {
-              role: "user",
+              role: "user" as const,
               content: [
-                { type: "image", source: { type: "base64", media_type: "image/jpeg", data: image.toString("base64") } },
-                { type: "text", text: CLOTHING_TAGGING_USER },
+                { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: image.toString("base64") } },
+                { type: "text" as const, text: CLOTHING_TAGGING_USER },
               ],
             },
           ],
-        });
+        };
+        res = await guarded(spend, params, () => client.messages.create(params));
       } catch (err) {
+        if (err instanceof AiBudgetExhausted) throw err;
         log(`[ai] clothing tagging failed: ${safeErrorSummary(err)}`);
         throw new TaggingUnavailable("request failed");
       }

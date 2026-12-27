@@ -9,6 +9,7 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
+import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { StylistUnavailable, type Stylist } from "../ai/stylist/agent.js";
 import type { StylistItem } from "../ai/stylist/tools.js";
 import {
@@ -53,6 +54,7 @@ export const STYLIST_COPY = {
   userLimit: `You've reached today's ${USER_DAILY_OUTFIT_REQUESTS} outfit requests. Please come back tomorrow.`,
   globalLimit: "SOLA has reached today's outfit limit. Please come back tomorrow.",
   unavailable: "I couldn't put together outfits right now. Please try again in a moment.",
+  budget: "SOLA's AI budget for this pilot has been used up, so I can't create new outfits right now. Your wardrobe and style are saved.",
   refused: "I can't help with that request, but I'd love to style you for your day.",
   noValid: "I couldn't put together a complete look from your wardrobe for that. Try describing it differently, or add a few more pieces.",
 } as const;
@@ -154,7 +156,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
           style: {
             answers: style?.questionnaire ?? {},
             summary: style?.summary ?? null,
-            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.photos, style.questionnaire),
+            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.selected, style.questionnaire),
           },
           location: await getLocation(db, userId),
           weather,
@@ -162,6 +164,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
         });
       } catch (err) {
         await refundAiCall(db, userId, slot.day, usage); // no answer came back: nothing billed
+        if (err instanceof AiBudgetExhausted) return fail(503, STYLIST_COPY.budget, "budget");
         if (!(err instanceof StylistUnavailable)) console.error(`[ai] stylist failed: ${safeErrorSummary(err)}`);
         return fail(503, STYLIST_COPY.unavailable, "unavailable");
       }
