@@ -113,7 +113,7 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
     const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
     expect(view.items.map((i: Json) => i.category)).toEqual(["top", "bottom", "shoes", "dress", "outerwear"]);
     expect(view.items[0]).toMatchObject({ name: "Cream knit sweater", colors: ["cream"], aiTagged: true });
-    expect(view.items[0].url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(view.items[0].url).toMatch(/^\/photos\/wardrobe\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
     expect(view.missingForOutfits).toEqual([]);
     expect(view.limits).toEqual({ min: 5, goal: 10, max: 100 });
 

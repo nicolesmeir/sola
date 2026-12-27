@@ -24,6 +24,7 @@ describe.skipIf(!TEST_DATABASE_URL)("migrations", () => {
     expect(rows.map((r) => r.table_name)).toEqual([
       "account",
       "ai_analysis_locks",
+      "ai_spend",
       "ai_usage_daily",
       "chat_messages",
       "clothing_items",
