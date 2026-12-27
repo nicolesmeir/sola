@@ -100,8 +100,15 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
 - **Neon:** Free plan, $0.
 - **Railway Bucket** (`sola-photos`, `dev` only, created 2026-12-21): $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 50 MB. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
-- **Claude (style analysis):** `claude-opus-5-5`, about $0.05–0.08 per analysis. Not enabled yet (no key). Safeguards: 2/student/day, global daily limit, one at a time per student, unchanged input reuses the saved summary, Anthropic workspace spend limit.
+- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 chosen looks); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
 - **Upgrades:** any plan upgrade needs explicit approval.
+
+## AI budget (persistent, per environment)
+Every Claude call reserves its worst-case cost in the `ai_spend` table and is refused once `AI_TOTAL_BUDGET_USD` would be passed; afterwards it's settled to the real cost (or released if nothing was billed). It survives restarts and redeploys. The backend logs one line per call (`[ai] budget: outfits $0.0010, $0.1234 of $4.3500 used`), with no user data.
+- **One Anthropic balance, two ledgers.** `dev` and `production` each have their own database, so each has its own budget. Set them so they add up to no more than the balance, e.g. production $4.10 and dev $0.25, keeping $0.50 in reserve for verification.
+- **Hard limit at Anthropic as well (user's step, Console):** a separate workspace and API key per environment, each with a spend limit matching its budget, and automatic reload off. Anthropic then refuses calls past the limit even if SOLA's ledger were wrong; SOLA shows the same honest message.
+- **Checking what's spent:** `select feature, model, count(*), sum(cost_microusd)/1e6 as usd from ai_spend where not test group by 1, 2;` (run as the owner role).
+- **Changing a budget** is a Railway variable change (`AI_TOTAL_BUDGET_USD`), approved by the user. Raising it doesn't buy credit; it only lets SOLA use more of the existing balance.
 
 ## Before production (known issues, not blocking the MVP)
 - ~~**Wardrobe item cap under concurrent uploads**~~ **fixed (2026-12-24):** `addItem` now counts and inserts inside one transaction under a per-student advisory lock (`pg_advisory_xact_lock`), so simultaneous uploads can't pass the 100-piece cap (DB test: 10 parallel inserts at a cap of 3 → exactly 3).

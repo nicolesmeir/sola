@@ -60,8 +60,11 @@ export type InspirationView = {
   summary: StyleSummary | null;
   /** My Style: the latest saved analysis, also when photos or answers changed since. */
   latest: { summary: StyleSummary; upToDate: boolean; analyzedAt: string | null } | null;
+  /** Keys of the looks chosen for the AI analysis (gallery order, at most limits.analyze). */
+  selected: string[];
   analysesLeft: number;
-  limits: { min: number; max: number };
+  /** min looks to analyze, max looks in the gallery, analyze = most looks per analysis. */
+  limits: { min: number; max: number; analyze: number };
   /** false when no API key is configured (analysis is off; the page says so). */
   analysisAvailable: boolean;
 };
