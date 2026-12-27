@@ -24,7 +24,7 @@ describe.skipIf(!TEST_DATABASE_URL)("photos through SOLA's own address (real Pos
       auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40, tagger: null,
       tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: createFakeWeatherClient(), outfitGlobalDailyLimit: 60,
     });
-    jpeg = await sharp({ create: { width: 30, height: 40, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
+    jpeg = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer(); // ≥ the 100 px minimum
   });
   afterAll(async () => db?.cleanup());
 
