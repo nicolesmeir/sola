@@ -21,6 +21,9 @@ const NO_CREDIT = {
   body: { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." } },
 };
 const OTHER_400 = { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "messages: field required" } } };
+/** A temporary rate limit (too many requests right now): not a spending limit. */
+const RATE_LIMIT = { status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "Number of request tokens has exceeded your per-minute rate limit." } } };
+const OVERLOADED = { status: 529, body: { type: "error", error: { type: "overloaded_error", message: "Overloaded" } } };
 
 const stub = (r: { status: number; body: unknown }) =>
   vi.fn(async () => new Response(JSON.stringify(r.body), { status: r.status, headers: { "content-type": "application/json", "request-id": "req" } })) as unknown as typeof globalThis.fetch;
@@ -45,10 +48,17 @@ describe("Anthropic spending limits", () => {
     await expect(createClaudeClothingTagger(FAKE_KEY, opts(refusal)).tag(Buffer.from("jpeg"))).rejects.toBeInstanceOf(AiBudgetExhausted);
   });
 
-  it("other errors are still temporary failures", async () => {
-    await expect(createClaudeStylist(FAKE_KEY, opts(OTHER_400)).style("class", ctx)).rejects.toBeInstanceOf(StylistUnavailable);
-    await expect(createClaudeStyleAnalyzer(FAKE_KEY, opts(OTHER_400)).analyze({ images: [], answers: {} })).rejects.toBeInstanceOf(StyleAnalysisUnavailable);
-    await expect(createClaudeClothingTagger(FAKE_KEY, opts(OTHER_400)).tag(Buffer.from("jpeg"))).rejects.toBeInstanceOf(TaggingUnavailable);
+  it.each([
+    ["a temporary rate limit (429 without the spend-limit code)", RATE_LIMIT],
+    ["an overloaded API (529)", OVERLOADED],
+    ["an unrelated bad request (400)", OTHER_400],
+  ])("%s stays a temporary failure (\"try again in a moment\"), never the budget message", async (_, err) => {
+    await expect(createClaudeStylist(FAKE_KEY, opts(err)).style("class", ctx)).rejects.toBeInstanceOf(StylistUnavailable);
+    await expect(createClaudeStyleAnalyzer(FAKE_KEY, opts(err)).analyze({ images: [], answers: {} })).rejects.toBeInstanceOf(StyleAnalysisUnavailable);
+    await expect(createClaudeClothingTagger(FAKE_KEY, opts(err)).tag(Buffer.from("jpeg"))).rejects.toBeInstanceOf(TaggingUnavailable);
+  });
+
+  it("only real Anthropic API errors are classified", async () => {
     expect(isProviderSpendLimit(new Error("usage limits"))).toBe(false); // only real API errors count
   });
 });
