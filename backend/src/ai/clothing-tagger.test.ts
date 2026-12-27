@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createClaudeClothingTagger, TAGGING_MODEL, TaggingUnavailable } from "./clothing-tagger.js";
+import { cleanTags, createClaudeClothingTagger, TAGGING_MODEL, TaggingUnavailable } from "./clothing-tagger.js";
+import { CLOTHING_TAGGING_SYSTEM, TAGGING_PROMPT_VERSION } from "./prompts/clothing-tagging.js";
 
 /** The real Haiku client against a stubbed fetch: no network, no cost. */
 const FAKE_KEY = ["sk", "ant", "test", "y".repeat(40)].join("-");
@@ -62,5 +63,37 @@ describe("Haiku clothing tagger", () => {
     const { tagger, logs } = stub(529, { type: "error", error: { type: "overloaded_error", message: "Overloaded" } });
     await expect(tagger.tag(Buffer.from("x"))).rejects.toBeInstanceOf(TaggingUnavailable);
     expect(logs.join("\n")).not.toContain(FAKE_KEY);
+  });
+});
+
+describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)", () => {
+  const tagAs = (category: string, name: string) =>
+    stub(200, message("end_turn", JSON.stringify({ is_clothing: true, category, colors: ["gold"], name }))).tagger.tag(Buffer.from("x"));
+
+  it.each([
+    ["top", "Black baseball cap"],
+    ["outerwear", "Grey wool beanie"],
+    ["bag", "Gold chain necklace"],
+    ["shoes", "Silver watch"],
+    ["top", "Beaded bracelet"],
+    ["bottom", "Stacking rings"],
+  ])("files a piece the model typed as %s but named \"%s\" under accessory", async (category, name) => {
+    expect(await tagAs(category, name)).toEqual({ kind: "tags", tags: { category: "accessory", colors: ["gold"], name } });
+  });
+
+  it("keeps the model's type for look-alike names", async () => {
+    expect(await tagAs("top", "Cap-sleeve blouse")).toMatchObject({ tags: { category: "top" } });
+    expect(await tagAs("bag", "Chain-strap shoulder bag")).toMatchObject({ tags: { category: "bag" } });
+  });
+
+  it("keeps accessory when the model already chose it", () => {
+    expect(cleanTags({ is_clothing: true, category: "accessory", colors: ["silver"], name: "Silver hoop earrings" }).category).toBe("accessory");
+  });
+
+  it("tells the model to use accessory for these pieces (prompt v2)", () => {
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v2");
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("Use accessory for watches, bracelets, rings, necklaces and chains");
+    expect(CLOTHING_TAGGING_SYSTEM).toMatch(/hats, caps and beanies/);
+    expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);
   });
 });
