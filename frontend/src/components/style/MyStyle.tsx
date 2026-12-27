@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { analyzeStyle, removeInspiration, uploadInspiration } from "@/app/onboarding/inspiration/actions";
 import { Icon } from "@/components/ui/Icon";
 import { takeFiles } from "@/lib/inspiration/resize";
@@ -28,6 +28,11 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
   const [left, setLeft] = useState(initial.analysesLeft);
   const justSaved = useSearchParams().get("saved") === "preferences";
   const [status, setStatus] = useState<string | null>(justSaved ? "Your style preferences are saved." : null);
+  // Show "saved" once: drop ?saved= from the address so a refresh doesn't repeat it.
+  useEffect(() => {
+    if (justSaved) window.history.replaceState(null, "", "/style");
+  }, [justSaved]);
+  const [confirming, setConfirming] = useState<{ key: string; n: number; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [analyzing, startAnalyze] = useTransition();
@@ -202,7 +207,7 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
                   </span>
                   <button
                     type="button"
-                    onClick={() => void remove(p.key, i + 1)}
+                    onClick={() => setConfirming({ key: p.key, n: i + 1, url: p.url })}
                     disabled={busy}
                     aria-label={`Delete look ${i + 1}`}
                     className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-surface-bright/90 text-on-surface shadow-sm transition-colors hover:bg-blush-wash disabled:opacity-50"
@@ -221,7 +226,82 @@ export function MyStyle({ initial, answers }: { initial: InspirationView; answer
           </p>
         </section>
       </div>
+      {confirming && (
+        <ConfirmDelete
+          look={confirming}
+          hasAnalysis={latest !== null}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            const { key, n } = confirming;
+            setConfirming(null);
+            void remove(key, n);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** "Delete this look?" A native modal dialog: focus stays inside, Esc cancels. */
+function ConfirmDelete({
+  look,
+  hasAnalysis,
+  onCancel,
+  onConfirm,
+}: {
+  look: { n: number; url: string };
+  hasAnalysis: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="delete-look-title"
+      aria-describedby="delete-look-text"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[min(26rem,calc(100vw-2.5rem))] rounded-2xl border border-surface-variant bg-surface-bright p-6 text-on-surface shadow-[0_24px_48px_-12px_rgba(31,30,29,0.25)] backdrop:bg-primary/40 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="flex items-start gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={look.url} alt="" className="h-20 w-15 shrink-0 rounded-lg object-cover" />
+        <div>
+          <h2 id="delete-look-title" className="font-serif text-headline-sm">
+            Delete look {look.n}?
+          </h2>
+          <p id="delete-look-text" className="mt-2 text-body-sm text-on-surface-variant">
+            The photo is removed from SOLA for good.
+            {hasAnalysis ? " Your style analysis stays until you reanalyze." : ""}
+          </p>
+        </div>
+      </div>
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          autoFocus
+          onClick={onCancel}
+          className="label-caps inline-flex h-11 items-center justify-center rounded-full border border-blush px-6 text-on-surface transition-colors hover:bg-blush-wash"
+        >
+          Keep it
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          className="label-caps inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary-container px-6 text-white transition-colors hover:bg-[#363432]"
+        >
+          <Icon name="delete" size={16} /> Delete look
+        </button>
+      </div>
+    </dialog>
   );
 }
 

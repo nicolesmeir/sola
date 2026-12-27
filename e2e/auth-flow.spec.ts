@@ -41,6 +41,15 @@ test("sign up → questionnaire → saved answers come back", async ({ page }) =
   await signUp(page);
   await expect(page).toHaveURL(/\/onboarding\/style$/);
   await expect(page.getByRole("heading", { name: "What is your core daily aesthetic?" })).toBeVisible();
+  // Each aesthetic is one of SOLA's own line illustrations (no stock photos), decorative
+  // for screen readers: the option's name and description say what it is.
+  for (const id of ["quiet-luxury", "french-classic", "academic-tailored", "elevated-casual"]) {
+    const art = page.locator(`svg[data-illustration="${id}"]`).filter({ visible: true });
+    await expect(art).toHaveCount(1);
+    await expect(art).toHaveAttribute("aria-hidden", "true");
+  }
+  await expect(page.locator("[role=checkbox] img").filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Downtown French Classic.*Effortless trench coats, denim & loafers/ })).toBeVisible();
 
   await completeQuestionnaire(page);
   await expect(page).toHaveURL(/\/onboarding\/inspiration$/); // step 2 is built in a later feature

@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { AestheticIllustration } from "./AestheticIllustration";
 import { QUESTIONS, type QuestionnaireAnswers, type Question, type QuestionOption } from "@/lib/style/questions";
 import { saveQuestionnaire } from "@/app/onboarding/actions";
 
@@ -204,15 +204,17 @@ function OptionCard({
       <span
         aria-hidden="true"
         className={`absolute top-4 right-4 z-10 flex h-6 w-6 md:top-5 md:right-5 md:h-7 md:w-7 items-center justify-center rounded-full ${
-          on ? "bg-primary-container text-white" : "border border-white/80 bg-white/60"
+          on ? "bg-primary-container text-white" : "border border-blush-deep/60 bg-white/90"
         }`}
       >
         {on && <Icon name="check" size={16} />}
       </span>
 
-      {kind === "image" && option.image && (
-        <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-lg bg-surface-container-low">
-          <Image src={option.image} alt="" fill sizes="(min-width:1024px) 260px, (min-width:640px) 45vw, 90vw" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+      {kind === "illustration" && option.illustration && (
+        <span className="relative block aspect-[4/5] w-full overflow-hidden rounded-lg bg-[#fdf9f6]">
+          <span className="block h-full w-full transition-transform duration-700 group-hover:scale-[1.03]">
+            <AestheticIllustration id={option.illustration} />
+          </span>
         </span>
       )}
       {kind === "swatch" && option.swatches && (
