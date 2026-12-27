@@ -266,6 +266,17 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).selected).toEqual(keys.slice(1));
   });
 
+  it("upload and delete say whether the analysis is still up to date (My Style shows it without a reload)", { timeout: 120_000 }, async () => {
+    const cookie = await student();
+    await seedLooks(cookie, 3);
+    analyzer.set("summary");
+    await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    const added = (await (await upload(cookie)).json()) as Json;
+    expect(added).toMatchObject({ selected: true, upToDate: false }); // a new chosen look
+    const deleted = (await (await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: added.key } })).json()) as Json;
+    expect(deleted).toEqual({ ok: true, upToDate: true }); // back to the analyzed looks
+  });
+
   it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {
     const cookie = await student();
     for (let i = 0; i < 3; i++) await upload(cookie);
