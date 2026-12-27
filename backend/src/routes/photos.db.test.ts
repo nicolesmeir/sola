@@ -39,9 +39,10 @@ describe.skipIf(!TEST_DATABASE_URL)("photos through SOLA's own address (real Pos
     const id = ((await (await app.request("/api/auth/get-session", { headers: headers(cookie) })).json()) as Json).user.id as string;
     return { cookie, id };
   }
-  const photo = (key: string, cookie?: string) => app.request(`/api/photos/${key}`, { headers: headers(cookie) });
+  const photo = (key: string, cookie?: string, etag?: string) =>
+    app.request(`/api/photos/${key}`, { headers: { ...headers(cookie), ...(etag ? { "if-none-match": etag } : {}) } });
 
-  it("the owner gets her existing wardrobe and inspiration photos, privately cached", async () => {
+  it("the owner gets her existing wardrobe and inspiration photos; browsers must re-check before reusing them", async () => {
     const maya = await student();
     // Photos stored before this change (keys and bytes untouched) are served as they are.
     for (const kind of ["wardrobe", "inspiration"] as const) {
@@ -50,10 +51,26 @@ describe.skipIf(!TEST_DATABASE_URL)("photos through SOLA's own address (real Pos
       const res = await photo(key, maya.cookie);
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("image/jpeg");
-      expect(res.headers.get("cache-control")).toBe("private, max-age=3600");
+      expect(res.headers.get("cache-control")).toBe("private, no-cache");
+      expect(res.headers.get("vary")).toBe("Cookie");
+      expect(res.headers.get("etag")).toBe(`"${key.split("/")[2].replace(".jpg", "")}"`);
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       expect(Buffer.from(await res.arrayBuffer()).equals(jpeg)).toBe(true);
+      // Re-check with the cached copy's ETag: the owner gets "not modified" (no bytes re-sent).
+      const again = await photo(key, maya.cookie, res.headers.get("etag")!);
+      expect(again.status).toBe(304);
+      expect(again.headers.get("cache-control")).toBe("private, no-cache");
     }
+  });
+
+  it("a cached photo is never confirmed to anyone but its owner (logout or another account on the same device)", async () => {
+    const maya = await student();
+    const noa = await student();
+    const key = newPhotoKey("wardrobe", maya.id);
+    await storage.put(key, jpeg);
+    const etag = (await photo(key, maya.cookie)).headers.get("etag")!;
+    expect((await photo(key, undefined, etag)).status).toBe(401); // signed out
+    expect((await photo(key, noa.cookie, etag)).status).toBe(404); // another student
   });
 
   it("another student, a signed-out visitor, a bad key or a missing photo get nothing", async () => {

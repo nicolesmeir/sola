@@ -22,6 +22,13 @@ export function photoRoutes({ storage }: { storage: PhotoStorage }) {
     if (!KINDS.includes(kind as PhotoKind) || !isOwnPhotoKey(kind as PhotoKind, c.get("user").id, key)) {
       return c.json({ error: "Photo not found" }, 404);
     }
+    // A key never changes content (each upload gets a new uuid), so its uuid is the ETag.
+    // The browser may keep the photo but must ask first every time ("no-cache"): only the
+    // signed-in owner gets 304/200, so after logging out or switching accounts on the same
+    // device a cached photo is never shown to someone else.
+    const etag = `"${file.replace(/\.jpg$/, "")}"`;
+    const caching = { etag, "cache-control": "private, no-cache", vary: "Cookie", "x-content-type-options": "nosniff" };
+    if (c.req.header("if-none-match") === etag) return new Response(null, { status: 304, headers: caching });
     let jpeg: Buffer;
     try {
       jpeg = await storage.get(key);
@@ -33,10 +40,7 @@ export function photoRoutes({ storage }: { storage: PhotoStorage }) {
       headers: {
         "content-type": "image/jpeg",
         "content-length": String(jpeg.length),
-        // A key never changes content (each upload gets a new uuid), so the browser may keep
-        // it for an hour; "private" keeps shared caches from storing it.
-        "cache-control": "private, max-age=3600",
-        "x-content-type-options": "nosniff",
+        ...caching,
       },
     });
   });

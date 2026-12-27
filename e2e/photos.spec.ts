@@ -79,6 +79,17 @@ test("wardrobe photos, inspiration looks and outfit collages load from SOLA's ow
   const mine = await page.locator("img[alt='Inspiration look 1']").filter({ visible: true }).getAttribute("src");
   expect(foreign).toEqual([]); // no image ever came from the storage domain
 
+  // Same device, photo already in the browser's cache: after logging out, and with another
+  // account, opening it must not show the cached copy (the browser re-checks every time).
+  await expect(page.locator("img[alt='Inspiration look 1']").filter({ visible: true })).toBeVisible();
+  const avatar = page.getByRole("button", { name: "Account menu" });
+  await avatar.click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect((await page.goto(mine!))?.status()).toBe(404);
+  await signUp(page); // a different student, same browser
+  expect((await page.goto(mine!))?.status()).toBe(404);
+
   // Only the owner: a signed-out visitor and another student get nothing.
   const anon = await browser.newContext({ ignoreHTTPSErrors: true });
   expect((await anon.request.get(`${baseURL}${mine}`)).status()).toBe(404);
