@@ -92,7 +92,7 @@ test("changing the password: wrong current password, then the new one works", as
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/$/);
   await logIn(page, email, PASSWORD);
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("That email and password don't match.")).toBeVisible();
   await logIn(page, email, NEW_PASSWORD);
   await expect(page).toHaveURL(/\/(stylist|onboarding\/style)$/);
 });
@@ -120,7 +120,8 @@ test("deleting the account needs the password, then signs out and the login stop
   expect(await hasSession(context)).toBe(false);
 
   await logIn(page, email, PASSWORD);
-  await expect(page.getByRole("alert")).toHaveText("That email and password don't match.");
+  // (Next's route announcer is also role="alert", so look for the message itself.)
+  await expect(page.getByText("That email and password don't match.")).toBeVisible();
 });
 
 test("the Account page has no WCAG 2.0 A/AA violations", async ({ page }) => {
