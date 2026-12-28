@@ -74,7 +74,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** Turns the wardrobe's missing pieces into a friendly sentence. */
 function missingMessage(missing: readonly Category[]): string {
-  const words: Record<Category, string> = { top: "a top", bottom: "a bottom", dress: "a dress", outerwear: "a jacket or coat", shoes: "shoes", bag: "a bag", accessory: "an accessory", scarf: "a scarf" };
+  const words: Record<Category, string> = { top: "a top", bottom: "a bottom", dress: "a dress", outerwear: "a jacket or coat", trench_coat: "a trench coat", shoes: "shoes", bag: "a bag", accessory: "an accessory", scarf: "a scarf" };
   const list = missing.map((m) => words[m]);
   const joined = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
   return `To complete your outfits I need ${joined} in your wardrobe. Add them in My Wardrobe and ask me again.`;

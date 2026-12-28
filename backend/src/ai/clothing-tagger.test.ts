@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanTags, createClaudeClothingTagger, TAGGING_MODEL, TaggingUnavailable } from "./clothing-tagger.js";
+import sharp from "sharp";
+import { cleanTags, createClaudeClothingTagger, createFakeClothingTagger, TAGGING_MODEL, TaggingUnavailable } from "./clothing-tagger.js";
 import { CLOTHING_TAGGING_SYSTEM, TAGGING_PROMPT_VERSION } from "./prompts/clothing-tagging.js";
 
 /** The real Haiku client against a stubbed fetch: no network, no cost. */
@@ -90,8 +91,8 @@ describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)",
     expect(cleanTags({ is_clothing: true, category: "accessory", colors: ["silver"], name: "Silver hoop earrings" }).category).toBe("accessory");
   });
 
-  it("tells the model to use accessory for these pieces (prompt v3)", () => {
-    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v3");
+  it("tells the model to use accessory for these pieces (prompt v4)", () => {
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v4");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use accessory for watches, bracelets, rings, necklaces and chains");
     expect(CLOTHING_TAGGING_SYSTEM).toMatch(/hats, caps and beanies/);
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);
@@ -126,5 +127,37 @@ describe("scarves (scarves, shawls, pashminas, snoods, wraps)", () => {
     expect(CLOTHING_TAGGING_SYSTEM).toContain("accessory, scarf");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use scarf for scarves, shawls, pashminas, snoods and wraps.");
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/belts, scarves/);
+  });
+});
+
+describe("trench coats", () => {
+  const tagAs = (category: string, name: string) =>
+    stub(200, message("end_turn", JSON.stringify({ is_clothing: true, category, colors: ["camel"], name }))).tagger.tag(Buffer.from("x"));
+
+  it.each([
+    ["outerwear", "Camel trench coat"],
+    ["outerwear", "Beige trench"],
+    ["dress", "Belted trench coat"],
+  ])("files a piece the model typed as %s but named \"%s\" under trench_coat", async (category, name) => {
+    expect(await tagAs(category, name)).toEqual({ kind: "tags", tags: { category: "trench_coat", colors: ["camel"], name } });
+  });
+
+  it("keeps other coats as outerwear, and keeps trench_coat when the model already chose it", async () => {
+    expect(await tagAs("outerwear", "Black wool coat")).toMatchObject({ tags: { category: "outerwear" } });
+    expect(await tagAs("dress", "Trench-style dress")).toMatchObject({ tags: { category: "dress" } });
+    expect(await tagAs("trench_coat", "Stone mac")).toMatchObject({ tags: { category: "trench_coat" } });
+  });
+
+  it("tells the model a trench coat is trench_coat (prompt v4)", () => {
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("outerwear, trench_coat, shoes");
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("a blazer, coat or jacket is outerwear, but a trench coat is trench_coat.");
+  });
+
+  it("the fake tagger used in tests and E2E tags the camel trench coat as trench_coat", async () => {
+    const camel = await sharp({ create: { width: 60, height: 80, channels: 3, background: "#c8a27a" } }).jpeg().toBuffer();
+    expect(await createFakeClothingTagger().tag(camel)).toEqual({
+      kind: "tags",
+      tags: { category: "trench_coat", colors: ["camel"], name: "Camel trench coat" },
+    });
   });
 });

@@ -32,6 +32,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   bottom: "Bottom",
   dress: "Dress",
   outerwear: "Outerwear",
+  trench_coat: "Trench Coat",
   shoes: "Shoes",
   bag: "Bag",
   accessory: "Accessory",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, isAccessoryName, isScarfName, missingForOutfits } from "./wardrobe.js";
+import { CATEGORIES, isAccessoryName, isScarfName, isTrenchCoatName, missingForOutfits } from "./wardrobe.js";
 
 describe("missingForOutfits", () => {
   it("asks for a top, a bottom and shoes", () => {
@@ -64,7 +64,7 @@ describe("isAccessoryName", () => {
 
 describe("scarf type", () => {
   it("comes right after accessory, keeping every earlier type in place", () => {
-    expect(CATEGORIES).toEqual(["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]);
+    expect(CATEGORIES).toEqual(["top", "bottom", "dress", "outerwear", "trench_coat", "shoes", "bag", "accessory", "scarf"]);
     expect(CATEGORIES).not.toContain("scarves");
   });
 
@@ -78,5 +78,26 @@ describe("scarf type", () => {
 
   it.each(["Wrap dress", "Scarf-print blouse", "Wrap-around skirt", "Shawl-collar cardigan", ""])("%s is not", (name) => {
     expect(isScarfName(name)).toBe(false);
+  });
+});
+
+describe("trench coat type", () => {
+  it("comes right after outerwear, keeping every other type in its order", () => {
+    expect(CATEGORIES.slice(3, 6)).toEqual(["outerwear", "trench_coat", "shoes"]);
+    expect(CATEGORIES.filter((c) => c !== "trench_coat")).toEqual(["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]);
+  });
+
+  it.each(["Camel trench coat", "Beige trench", "Classic belted trench coats", "Navy Trench-Coat"])("%s is a trench coat", (name) => {
+    expect(isTrenchCoatName(name)).toBe(true);
+    expect(isAccessoryName(name)).toBe(false);
+    expect(isScarfName(name)).toBe(false);
+  });
+
+  it.each(["Black wool coat", "Trench-style dress", "Camel coat", "Trench coat belt", ""])("%s is not", (name) => {
+    expect(isTrenchCoatName(name)).toBe(false);
+  });
+
+  it("is an extra layer: it never stands in for a top, bottom or shoes", () => {
+    expect(missingForOutfits(["trench_coat", "dress"])).toEqual(["shoes"]);
   });
 });

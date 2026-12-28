@@ -45,6 +45,7 @@ describe("STYLIST_TOOLS schema", () => {
     const types = (wardrobe.input_schema.properties as { types: { items: { enum: string[] } } }).types;
     expect(types.items.enum).toEqual([...CATEGORIES]);
     expect(types.items.enum).toContain("scarf");
+    expect(types.items.enum).toContain("trench_coat");
   });
 });
 

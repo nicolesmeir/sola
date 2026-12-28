@@ -129,7 +129,7 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit piece" });
   const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
-  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Trench Coat", "Shoes", "Bag", "Accessory", "Scarf"]);
   await dialog.getByRole("radio", { name: "Scarf" }).click();
   await expect(dialog.getByRole("radio", { name: "Scarf" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByLabel("Name").fill("Cream wool scarf");
@@ -143,6 +143,32 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
+test("My Wardrobe: a trench coat gets the Trench Coat type, right after Outerwear, and its own filter", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1, 4)); // camel: the fake AI tags a trench coat
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  await page.goto("/wardrobe");
+  await expect(page.getByText("Trench Coat · Camel")).toBeVisible();
+  await page.getByRole("button", { name: "Trench Coat (1)" }).click();
+  await expect(page.getByRole("button", { name: "Trench Coat (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards(page)).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Edit Camel trench coat" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
+  await expect(types.nth(3)).toHaveText("Outerwear");
+  await expect(types.nth(4)).toHaveText("Trench Coat");
+  await expect(dialog.getByRole("radio", { name: "Trench Coat" })).toHaveAttribute("aria-checked", "true");
+
+  // She can still file it as plain Outerwear if she prefers.
+  await dialog.getByRole("radio", { name: "Outerwear" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Outerwear · Camel")).toBeVisible();
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {

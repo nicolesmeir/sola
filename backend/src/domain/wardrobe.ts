@@ -1,5 +1,5 @@
 /** Clothing types SOLA styles with (matches clothing_items' check constraint). Mirrors frontend/src/lib/types.ts. */
-export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"] as const;
+export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "trench_coat", "shoes", "bag", "accessory", "scarf"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /**
@@ -46,6 +46,17 @@ export const SCARF_NOUNS = new Set([
 export function isScarfName(name: string): boolean {
   const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
   return words.length > 0 && SCARF_NOUNS.has(words[words.length - 1]);
+}
+
+/**
+ * Pieces that always belong under "trench_coat" (the TRENCH COAT tab): names ending in "trench"
+ * or "trench coat" ("Camel trench coat", "Beige trench"). Other coats stay outerwear, and
+ * "Trench-style dress" stays a dress.
+ */
+export function isTrenchCoatName(name: string): boolean {
+  const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
+  const [last, beforeLast] = [words.at(-1), words.at(-2)];
+  return last === "trench" || last === "trenches" || ((last === "coat" || last === "coats") && beforeLast === "trench");
 }
 
 /** Wardrobe setup: 5 typed pieces to continue, 10 encouraged (pilot metric). */
