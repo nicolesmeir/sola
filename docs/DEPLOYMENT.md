@@ -101,7 +101,7 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
 - **Neon:** Free plan, $0.
 - **Railway Buckets:** `sola-photos` (`dev`, created 2026-12-21, test photos only) and `sola-photos-prod` (`production`, created empty 2026-12-27, region `iad`). Separate buckets with separate credentials; nothing is copied between them. $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 110 MB (20 students); delivering photos through the frontend costs about $0.05–0.15 of service egress. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
-- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 chosen looks); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
+- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 looks, all of them analyzed); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
 - **Upgrades:** any plan upgrade needs explicit approval.
 
 ### Before the trial ends (about 2027-01-19): decide with the user

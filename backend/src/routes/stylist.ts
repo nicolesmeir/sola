@@ -156,7 +156,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
           style: {
             answers: style?.questionnaire ?? {},
             summary: style?.summary ?? null,
-            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.selected, style.questionnaire),
+            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.analyzed, style.questionnaire),
           },
           location: await getLocation(db, userId),
           weather,

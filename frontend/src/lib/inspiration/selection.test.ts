@@ -1,33 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { selectionStatus, toggleLook } from "./selection";
+import { chooseStatus, galleryStatus, toggleLook } from "./selection";
 
-const gallery = ["a", "b", "c", "d", "e"];
+const limits = { min: 3, max: 8 };
 
-describe("toggleLook", () => {
-  it("adds a look in gallery order and removes a chosen one", () => {
-    expect(toggleLook(["a", "d"], "b", gallery, 8)).toEqual(["a", "b", "d"]);
-    expect(toggleLook(["a", "b", "d"], "b", gallery, 8)).toEqual(["a", "d"]);
-  });
-
-  it("returns null when all analysis slots are taken (it can still be removed)", () => {
-    expect(toggleLook(["a", "b"], "c", gallery, 2)).toBeNull();
-    expect(toggleLook(["a", "b"], "a", gallery, 2)).toEqual(["b"]);
+describe("galleryStatus", () => {
+  it("asks for 3 to 8 looks and says all of them are analyzed", () => {
+    expect(galleryStatus(0, limits)).toBe("Add 3 to 8 looks. SOLA analyzes all of them.");
+    expect(galleryStatus(1, limits)).toBe("1 of 8 looks · Add at least 3 for the analysis.");
+    expect(galleryStatus(2, limits)).toBe("2 of 8 looks · Add at least 3 for the analysis.");
+    expect(galleryStatus(3, limits)).toBe("3 of 8 looks · All of them are in your analysis.");
+    expect(galleryStatus(8, limits)).toBe("8 of 8 looks · All of them are in your analysis.");
   });
 });
 
-describe("selectionStatus", () => {
-  const limits = { min: 3, analyze: 8 };
-  it("says how many looks are selected and the 3–8 rule", () => {
-    expect(selectionStatus(0, 0, limits)).toBe("Add 3 or more looks. SOLA analyzes up to 8 of them.");
-    expect(selectionStatus(1, 5, limits)).toBe("1 look selected · Choose 3–8 for analysis.");
-    expect(selectionStatus(5, 5, limits)).toBe("5 looks selected · Choose 3–8 for analysis.");
-    expect(selectionStatus(6, 12, limits)).toBe("6 looks selected · Choose 3–8 for analysis.");
-    expect(selectionStatus(8, 8, limits)).toBe("8 looks selected · Choose 3–8 for analysis."); // nothing left to choose
-  });
-
-  it("once all 8 spots are taken, says to deselect a look before choosing another", () => {
-    expect(selectionStatus(8, 12, limits)).toBe(
-      "8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.",
+describe("chooseStatus (students with more than 8 looks from before)", () => {
+  it("explains the choice and that nothing is deleted for her", () => {
+    expect(chooseStatus(8, 12, limits)).toBe(
+      "You have 12 looks from before, and SOLA now analyzes up to 8. Choose which 8 to use (8 chosen). Your other looks stay until you delete them.",
     );
+    expect(chooseStatus(2, 12, limits)).toMatch(/\(2 chosen\).*Choose at least 3\.$/);
+  });
+});
+
+describe("toggleLook", () => {
+  const gallery = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+  it("adds in gallery order, removes, and refuses a 9th", () => {
+    expect(toggleLook(["c"], "a", gallery, 8)).toEqual(["a", "c"]);
+    expect(toggleLook(["a", "c"], "a", gallery, 8)).toEqual(["c"]);
+    expect(toggleLook(gallery.slice(0, 8), "j", gallery, 8)).toBeNull();
   });
 });
