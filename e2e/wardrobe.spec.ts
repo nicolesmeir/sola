@@ -145,6 +145,88 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
 });
 
+test("My Wardrobe: closing with unsaved edits asks first; Keep editing keeps them, Discard drops them", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const question = dialog.getByRole("group", { name: "Discard unsaved changes?" });
+  const nameField = dialog.getByLabel("Name");
+  const edit = () => page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+
+  // No edits: ✕ and Esc close straight away, as before.
+  await edit();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await edit();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Re-picking the same colors (in another order) isn't an edit.
+  await edit();
+  await dialog.getByRole("checkbox", { name: "Cream" }).click();
+  await dialog.getByRole("checkbox", { name: "Navy" }).click();
+  await dialog.getByRole("checkbox", { name: "Navy" }).click();
+  await dialog.getByRole("checkbox", { name: "Cream" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+
+  // An edit to the name, the type or the colors: closing asks, and Save and Delete step aside.
+  for (const change of [
+    () => nameField.fill("Soft knit sweater"),
+    () => dialog.getByRole("radio", { name: "Outerwear" }).click(),
+    () => dialog.getByRole("checkbox", { name: "Camel" }).click(),
+  ]) {
+    await edit();
+    await change();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeVisible();
+    await expect(question).toBeVisible();
+    await expect(question.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
+    await question.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await page.reload();
+  await expect(page.getByText("Top · Cream")).toBeVisible(); // nothing was saved
+  await expect(page.getByRole("button", { name: "Edit Cream knit sweater" })).toBeVisible();
+
+  // Keep editing: the dialog stays, with every edit still there, and saving works as usual.
+  await edit();
+  await nameField.fill("Soft knit sweater");
+  await dialog.getByRole("radio", { name: "Outerwear" }).click();
+  await dialog.getByRole("checkbox", { name: "Camel" }).click();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape"); // a quick second Esc still doesn't throw the edits away
+  await expect(dialog).toBeVisible();
+  await expect(question).toBeVisible();
+  // Even if the browser closes it without asking (Chrome after repeated Esc, Android's back
+  // gesture), it opens again with the question and her edits.
+  await question.getByRole("button", { name: "Keep editing" }).click();
+  await dialog.evaluate((d: HTMLDialogElement) => d.close());
+  await expect(dialog).toBeVisible();
+  await expect(question).toBeVisible();
+  await expect(nameField).toHaveValue("Soft knit sweater");
+  await question.getByRole("button", { name: "Keep editing" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(nameField).toHaveValue("Soft knit sweater");
+  await expect(dialog.getByRole("radio", { name: "Outerwear" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("checkbox", { name: "Camel" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Outerwear · Cream, Camel")).toBeVisible();
+
+  // After a save there's nothing unsaved: it closes straight away.
+  await page.getByRole("button", { name: "Edit Soft knit sweater" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
   test.setTimeout(180_000); // the longest flow here (5 uploads, review, My Wardrobe) against a remote database
   await toWardrobeStep(page);

@@ -19,6 +19,7 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { hasUnsavedChanges } from "@/lib/wardrobe/piece-changes";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
@@ -312,12 +313,41 @@ function EditDialog({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
+  // Closing with edits asks first ("Discard unsaved changes?"); without edits it closes as before.
+  const dirty = hasUnsavedChanges(item, { name, category, colors });
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const discarding = useRef(false);
 
   // Native modal dialog: focus trap, Esc to close, backdrop.
   const open = (el: HTMLDialogElement | null) => {
     ref.current = el;
     if (el && !el.open) el.showModal();
   };
+
+  /** ✕ and Esc: close, or ask first when there are edits. */
+  function requestClose() {
+    if (dirty) setConfirmDiscard(true);
+    else ref.current?.close();
+  }
+
+  function discard() {
+    discarding.current = true;
+    setConfirmDiscard(false);
+    ref.current?.close();
+  }
+
+  /**
+   * The browser can still close the dialog without asking (Chrome after repeated Esc,
+   * Android's back gesture). If that happens with edits, open it again and ask.
+   */
+  function closed() {
+    if (dirty && !discarding.current) {
+      ref.current?.showModal();
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  }
 
   function toggleColor(c: Color) {
     setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
@@ -345,7 +375,11 @@ function EditDialog({
   return (
     <dialog
       ref={open}
-      onClose={onClose}
+      onClose={closed}
+      onCancel={(e) => {
+        e.preventDefault(); // Esc
+        requestClose();
+      }}
       aria-labelledby="edit-title"
       className="m-auto w-[min(560px,calc(100vw-2rem))] rounded-2xl bg-surface-bright p-0 text-on-surface shadow-xl backdrop:bg-on-surface/40"
     >
@@ -359,7 +393,7 @@ function EditDialog({
             </h2>
             {item.aiTagged && <p className="mt-1 text-body-sm text-on-surface-variant">Suggested by SOLA. Change anything that&apos;s off.</p>}
           </div>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-2 hover:bg-surface-container">
+          <button type="button" onClick={requestClose} aria-label="Close" className="rounded-full p-2 hover:bg-surface-container">
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -424,22 +458,50 @@ function EditDialog({
 
         {/* Sticky so Save stays in reach on a phone without scrolling past every color. */}
         <div className="sticky -bottom-6 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-surface-variant bg-surface-bright px-6 py-4">
-          <button
-            type="button"
-            onClick={() => void remove()}
-            disabled={busy}
-            className="label-caps inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-error hover:bg-error-container/40 disabled:opacity-50"
-          >
-            <Icon name="delete" size={16} /> {confirmDelete ? "Tap again to delete" : "Delete piece"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={busy}
-            className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:opacity-60"
-          >
-            {busy ? "Saving…" : "Save"}
-          </button>
+          {confirmDiscard ? (
+            // Asked in place of Delete and Save, so her choice is the only thing on offer.
+            <div role="group" aria-labelledby="discard-question" className="flex w-full flex-wrap items-center justify-between gap-3">
+              <p id="discard-question" className="font-serif text-[1.05rem]">
+                Discard unsaved changes?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirmDiscard(false)}
+                  className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-5 text-white hover:bg-[#363432]"
+                >
+                  Keep editing
+                </button>
+                <button
+                  type="button"
+                  onClick={discard}
+                  className="label-caps inline-flex h-11 items-center rounded-full border border-outline-variant px-5 hover:bg-surface-container"
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void remove()}
+                disabled={busy}
+                className="label-caps inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-error hover:bg-error-container/40 disabled:opacity-50"
+              >
+                <Icon name="delete" size={16} /> {confirmDelete ? "Tap again to delete" : "Delete piece"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={busy}
+                className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:opacity-60"
+              >
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </dialog>
