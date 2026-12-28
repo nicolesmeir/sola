@@ -41,6 +41,29 @@ test.describe("site chrome", () => {
     await expect(page.getByRole("link", { name: "solaoutfits@gmail.com" })).toHaveAttribute("href", "mailto:solaoutfits@gmail.com");
   });
 
+  test("the privacy page matches how SOLA works today, on desktop and phones", async ({ page }, testInfo) => {
+    await page.goto("/privacy");
+    const main = page.locator("main");
+    for (const heading of ["In short", "What we keep", "Your photos", "Services that process your data", "Cookies", "Getting a copy or deleting your data"]) {
+      await expect(main.getByRole("heading", { name: heading })).toBeVisible();
+    }
+    // Photos go through SOLA's own address (#55), not expiring storage links.
+    await expect(main).toContainText("only through SOLA’s own address, and only while you are signed in");
+    await expect(main).not.toContainText("10 minutes");
+    // An earlier analysis isn't undone by deleting a photo; reanalysis replaces it.
+    await expect(main).toContainText("doesn’t undo a style analysis that was already made with it");
+    await expect(main).toContainText("Reanalyze my style");
+    // No promises about other services' retention, and no self-service deletion yet.
+    await expect(main).toContainText("handled under their own policies");
+    await expect(main).not.toContainText("not used to train");
+    await expect(main).not.toContainText(/delete my account|Account page/i);
+    await expect(main.getByRole("link", { name: /its own privacy policy/ })).toHaveAttribute("href", "https://www.anthropic.com/legal/privacy");
+    // Nothing wider than the screen (phones included).
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Full-page screenshots for review (uploaded by CI as "page-screenshots").
+    await page.screenshot({ path: `e2e-screenshots/privacy-${testInfo.project.name}.png`, fullPage: true });
+  });
+
   test("skip link moves focus to the main content", async ({ page, isMobile }) => {
     test.skip(isMobile, "keyboard navigation is a desktop concern");
     await page.goto("/login");

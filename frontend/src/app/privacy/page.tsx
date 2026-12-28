@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { PRIVACY_NOTICE } from "@/lib/privacy/notice";
 
+const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
+
 export const metadata = { title: "Privacy — SOLA" };
 
 const h2 = "font-serif text-headline-sm";
@@ -62,13 +64,25 @@ export default function PrivacyPage() {
           <section aria-labelledby="photos">
             <h2 id="photos" className={h2}>Your photos</h2>
             <p className="mt-3">
-              When you upload a photo, we save a new copy of it and remove hidden details such as where and
-              when it was taken. Photos are kept in private storage that your browser never contacts. They are
-              shown to you only through SOLA&rsquo;s own address, and only while you are signed in: each time, SOLA
-              checks that the photo is yours. Your browser may keep a copy to load pages faster, but it checks with
-              SOLA again before showing it, so after you log out it can&rsquo;t be shown from that address. No other
-              student can see your photos. You can delete a clothing piece or an inspiration photo at any time, and
-              it is removed from storage too.
+              When you upload a photo, SOLA saves a new copy of it without the hidden details a camera adds,
+              such as where and when it was taken. Photos are kept in private storage that your browser never
+              contacts directly.
+            </p>
+            <p className="mt-3">
+              Your photos are shown only through SOLA&rsquo;s own address, and only while you are signed in: each
+              time, SOLA checks your sign-in and that the photo is yours. Your browser may keep a copy to load pages
+              faster, but it asks SOLA again before reusing it, so once you log out, that address no longer shows
+              it. No other student can see your photos.
+            </p>
+            <p className="mt-3">
+              You can delete a clothing piece or an inspiration photo at any time, and it is removed from
+              SOLA&rsquo;s photo storage.
+            </p>
+            <p className="mt-3">
+              Deleting an inspiration photo doesn&rsquo;t undo a style analysis that was already made with it. That
+              analysis is kept and marked out of date: the stylist still sees it, but is told to follow your current
+              answers. To replace it with an analysis of your current looks only, choose{" "}
+              <span className="font-medium">Reanalyze my style</span> in My Style.
             </p>
           </section>
 
@@ -76,12 +90,17 @@ export default function PrivacyPage() {
             <h2 id="who" className={h2}>Services that process your data</h2>
             <ul className={list}>
               <li>
-                <span className="font-medium">Anthropic (Claude)</span> is our AI provider. For the style analysis it
-                receives the {analysisLooks.min}&ndash;{analysisLooks.max} inspiration looks you choose and your
-                questionnaire answers. To suggest a piece&rsquo;s type, colours and name, it receives that clothing
-                photo. To write your outfits, it receives your message, your pieces&rsquo; names, types and colours,
-                your style answers and summary, and your city and its weather, but not your photos. Under
-                Anthropic&rsquo;s commercial terms, this data is not used to train its models.
+                <span className="font-medium">Anthropic (Claude)</span> is our AI provider. For a style analysis, which
+                runs only when you ask for one, it receives the inspiration looks in your analysis (
+                {analysisLooks.min} to {analysisLooks.max}) and your questionnaire answers. To suggest a piece&rsquo;s
+                type, colours and name, it receives that clothing photo. To write your outfits, it receives your
+                message, your pieces&rsquo; names, types and colours, your style answers and summary, and your city
+                and its weather, but not your photos. Anthropic handles this data under{" "}
+                <a href={ANTHROPIC_PRIVACY} target="_blank" rel="noopener noreferrer" className="underline underline-offset-[3px]">
+                  its own privacy policy
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+                .
               </li>
               <li>
                 <span className="font-medium">Neon</span> hosts the database, in the United States.{" "}
@@ -101,7 +120,8 @@ export default function PrivacyPage() {
           <section aria-labelledby="cookies">
             <h2 id="cookies" className={h2}>Cookies</h2>
             <p className="mt-3">
-              SOLA uses one cookie, to keep you signed in for up to 7 days. There are no advertising or
+              SOLA uses one cookie, to keep you signed in. It is sent only to SOLA, can&rsquo;t be read by scripts on
+              the page, and ends at most 7 days after your last visit, or when you log out. There are no advertising or
               tracking cookies.
             </p>
           </section>
@@ -115,8 +135,10 @@ export default function PrivacyPage() {
               email, so no one else can ask for your data.
             </p>
             <p className="mt-3">
-              Deleting your account removes your photos from storage and your account, answers, outfits, messages and
-              usage events from the database. Only the daily AI counters (an internal ID, a day and a number, no content) are kept.
+              When we delete your account, we remove your photos from SOLA&rsquo;s photo storage, and your account,
+              answers, outfits, messages and usage events from SOLA&rsquo;s database. The daily AI counters (an
+              internal ID, a day and a number, no content) are kept. Copies held by the services above, for example
+              in their backups or logs, are handled under their own policies, which SOLA doesn&rsquo;t control.
             </p>
           </section>
         </div>

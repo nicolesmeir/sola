@@ -80,6 +80,14 @@ jobs:
       - name: Per-run auth secret (random, never printed)
         run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> backend/.env
       - run: npm run test:e2e
+      # Full-page screenshots some E2E tests save for review (e.g. the privacy page). Test data only.
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: page-screenshots
+          path: e2e-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
