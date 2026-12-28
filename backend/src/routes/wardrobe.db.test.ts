@@ -165,6 +165,25 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
     expect(rows).toEqual([{ user_corrected: true }]);
   });
 
+  it("accepts the scarf type: saved, listed and allowed by the database; existing types unchanged", async () => {
+    const a = app();
+    const { cookie, id } = await student(a, "Scarf");
+    const item = ((await (await upload(a, cookie)).json()) as Json).item;
+    const res = await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: { category: "scarf", name: "Cream wool scarf" } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Json).item).toMatchObject({ category: "scarf", name: "Cream wool scarf" });
+    const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+    expect(view.items.map((i: Json) => i.category)).toEqual(["scarf"]);
+    expect((await call(a, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body: { category: "scarves" } })).status).toBe(400);
+
+    // The database itself allows scarf and still allows every earlier type, but nothing made up.
+    const { rows } = await db.owner.query("select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'clothing_items'::regclass and conname = 'clothing_items_category_check'");
+    for (const t of ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]) expect(rows[0].def).toContain(`'${t}'`);
+    await expect(
+      db.owner.query("update clothing_items set category = 'scarves' where user_id = $1", [id]),
+    ).rejects.toThrow(/clothing_items_category_check/);
+  });
+
   it("deleting a piece removes the photo too", async () => {
     const a = app();
     const { cookie } = await student(a, "Del");
