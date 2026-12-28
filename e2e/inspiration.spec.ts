@@ -54,7 +54,7 @@ const fileInput = (page: Page) => page.locator("#inspiration-files");
 
 test("upload looks → analyze (fake AI) → style summary → continue to the wardrobe step", async ({ page }) => {
   await toInspirationStep(page);
-  await expect(page.getByText(/sends the looks you chose for the analysis and your style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends your inspiration looks and your style answers to Anthropic/)).toBeVisible();
   const analyze = page.getByRole("button", { name: "Analyze my style" });
   await expect(analyze).toBeDisabled();
 
@@ -75,45 +75,41 @@ test("upload looks → analyze (fake AI) → style summary → continue to the w
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
 });
 
-test("removing a look clears the summary; up to 15 looks, of which the student chooses 8 for analysis", async ({ page }) => {
+test("3 to 8 looks, all of them analyzed (nothing to choose); removing a look clears the summary", async ({ page }) => {
   await toInspirationStep(page);
+  await expect(page.getByText("Upload 3 to 8 moodboard images or street-style looks that inspire you. SOLA analyzes all of them.")).toBeVisible();
   await fileInput(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(3);
-  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
+  await expect(page.getByText("3 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  // No manual choice: no "In analysis" toggles on the looks.
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze my style" }).click();
   await expect(page.getByText("Analysis complete")).toBeVisible();
 
   await page.getByRole("button", { name: "Remove look 1" }).click();
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(2);
   await expect(page.getByText("Analysis complete")).toHaveCount(0);
+  await expect(page.getByText("2 of 8 looks · Add at least 3 for the analysis.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Analyze my style" })).toBeDisabled();
   await expect(page.getByText("Add at least 3 looks to analyze your style.")).toBeVisible();
 
-  // The gallery holds 15; the first 8 are chosen for analysis automatically.
-  await fileInput(page).setInputFiles(await looks(14));
-  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(15, { timeout: 90_000 });
-  await expect(page.locator("main").getByRole("alert")).toHaveText("Only 15 looks fit, so 1 photo was left out.");
+  // At most 8: extra photos are left out, and the upload closes.
+  await fileInput(page).setInputFiles(await looks(7));
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8, { timeout: 90_000 });
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Only 8 looks fit, so 1 photo was left out.");
   await expect(fileInput(page)).toBeDisabled();
-  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Look \d+ is in the analysis/ })).toHaveCount(8);
-  await expect(page.getByRole("button", { name: /the analysis is full, deselect a look first$/ })).toHaveCount(7);
-  for (const full of await page.getByRole("button", { name: /the analysis is full, deselect a look first$/ }).all()) await expect(full).toBeDisabled();
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
 
-  // Swap one look: take look 1 out, then add look 12.
-  await page.getByRole("button", { name: "Look 1 is in the analysis. Remove it from the analysis" }).click();
-  await expect(page.getByText("7 looks selected · Choose 3–8 for analysis.")).toBeVisible();
-  const add12 = page.getByRole("button", { name: "Add look 12 to the analysis" });
-  await expect(add12).toBeEnabled(); // the first change is saved
-  await add12.click();
-  const in12 = page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" });
-  await expect(in12).toHaveAttribute("aria-pressed", "true");
-  await expect(in12).toBeEnabled(); // saved
-  await expect(page.getByText("8 looks selected · Choose 3–8 for analysis. All 8 spots are taken: deselect a look to choose another.")).toBeVisible();
+  // Replace a look: remove one, and there's room for another.
+  await page.getByRole("button", { name: "Remove look 8" }).click();
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(7);
+  await expect(fileInput(page)).toBeEnabled();
+  await fileInput(page).setInputFiles(await looks(1));
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8);
 
-  // Saved: the same choice after a reload.
   await page.reload();
-  await expect(page.getByRole("button", { name: "Look 12 is in the analysis. Remove it from the analysis" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Look 1: the analysis is full, deselect a look first" })).toBeDisabled();
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Analyze my style" })).toBeEnabled();
 });
 

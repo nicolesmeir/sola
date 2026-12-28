@@ -65,7 +65,7 @@ test("skipped analysis → empty state → add looks → analyze → aesthetic, 
   await files(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
   await expect(page.getByText("2 analyses left today")).toBeVisible();
-  await expect(page.getByText(/sends the looks you chose for the analysis and your style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends your inspiration looks and your style answers to Anthropic/)).toBeVisible();
   await analyze.click();
 
   const analysis = page.locator("section", { has: page.locator("#analysis-title") });
@@ -159,25 +159,24 @@ test("edit style preferences without repeating onboarding; still saved after log
   await expect(prefs.getByText("Feminine & Flowing")).toBeVisible();
 });
 
-test("choose which looks are analyzed: a different choice marks the analysis out of date, the same choice is up to date again", async ({ page }) => {
+test("every look is analyzed: no choosing, no faded looks, and at most 8", async ({ page }) => {
   await skippedAnalysis(page);
+  await expect(page.getByText("Add 3 to 8 looks. SOLA analyzes all of them.")).toBeVisible();
   await files(page).setInputFiles(await looks(4));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
-  await expect(page.getByText("4 looks selected · Choose 3–8 for analysis.")).toBeVisible();
+  await expect(page.getByText("4 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
+  for (const img of await page.getByRole("img", { name: /^Inspiration look \d$/ }).all()) {
+    await expect(img).not.toHaveClass(/opacity-55/);
+  }
+
+  await files(page).setInputFiles(await looks(5));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(8, { timeout: 90_000 });
+  // (The "Only 8 looks fit" message is checked in onboarding: My Style reloads its data after uploads.)
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByText("You have 8 looks, the most SOLA uses. Delete one to add another.")).toBeVisible();
+  await expect(files(page)).toBeDisabled();
   await page.getByRole("button", { name: "Analyze my style" }).click();
-  await expect(page.getByRole("heading", { name: "Quiet Luxury & Soft Tailoring" })).toBeVisible();
-  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
-
-  await page.getByRole("button", { name: "Look 4 is in the analysis. Remove it from the analysis" }).click();
-  await expect(page.getByText("3 looks selected · Choose 3–8 for analysis.")).toBeVisible();
-  await expect(page.getByText("Out of date")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add look 4 to the analysis" })).toBeEnabled(); // saved
-  await page.reload();
-  await expect(page.getByText("Out of date")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add look 4 to the analysis" })).toHaveAttribute("aria-pressed", "false");
-
-  await page.getByRole("button", { name: "Add look 4 to the analysis" }).click();
-  await expect(page.getByText("Out of date")).toHaveCount(0);
   await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
 });
 
@@ -207,7 +206,7 @@ test("on phones, a shortcut near the top takes her to the inspiration looks", as
     return;
   }
   await expect(shortcut).toBeVisible();
-  await expect(shortcut).toContainText("(0/15)");
+  await expect(shortcut).toContainText("(0/8)");
   await expect(page.locator("#looks-title")).not.toBeInViewport();
   await shortcut.click();
   await expect(page.locator("#looks-title")).toBeInViewport();

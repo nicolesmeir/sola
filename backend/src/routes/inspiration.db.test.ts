@@ -87,8 +87,27 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     for (let i = 0; i < n; i++) {
       const key = newInspirationKey(id);
       await storage.put(key, photo);
-      expect(await addInspirationPhoto(db.app!, id, key, 15, 8)).toBe(true);
+      expect(await addInspirationPhoto(db.app!, id, key, 8)).toBe(true);
     }
+  }
+
+  /**
+   * A student from before the 3–8 limit: n looks (up to 15 were allowed) with the old default
+   * choice, the first 8 (written as the owner, like the old upload did).
+   */
+  async function seedLegacyLooks(cookie: string, n: number) {
+    const id = await userIdOf(cookie);
+    const keys: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const key = newInspirationKey(id);
+      await storage.put(key, photo);
+      keys.push(key);
+    }
+    await db.owner.query(
+      "update style_profiles set inspiration_paths = $2::text[], inspiration_selected = $3::text[] where user_id = $1",
+      [id, keys, keys.slice(0, 8)],
+    );
+    return keys;
   }
 
   /** A fresh student who has finished the questionnaire (step: inspiration). */
@@ -138,7 +157,7 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     const view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
     expect(view.photos).toHaveLength(3);
     expect(view.summary.aesthetic).toBe("Quiet Luxury & Soft Tailoring");
-    expect(view.limits).toEqual({ min: 3, max: 15, analyze: 8 });
+    expect(view.limits).toEqual({ min: 3, max: 8 });
 
     expect(((await (await call(cookie, "/api/onboarding/inspiration/complete", { body: {} })).json()) as Json).step).toBe("wardrobe");
     expect(((await (await call(cookie, "/api/me")).json()) as Json).profile.onboardingStep).toBe("wardrobe");
@@ -204,66 +223,90 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     analyzer.set("summary");
   });
 
-  it("the gallery holds 15 looks; the first 8 are chosen for analysis, and only those are sent", { timeout: 120_000 }, async () => {
+  it("3–8 looks and every one is analyzed; a 9th is refused, also when uploads arrive at the same time", { timeout: 120_000 }, async () => {
     const cookie = await student();
     expect((await upload(cookie, Buffer.from("not an image"))).status).toBe(400);
-    await seedLooks(cookie, 9);
+    await seedLooks(cookie, 5);
     let view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
-    expect(view.photos).toHaveLength(9);
-    expect(view.selected).toEqual(view.photos.slice(0, 8).map((p: Json) => p.key));
-    const tenth = (await (await upload(cookie)).json()) as Json;
-    expect(tenth.selected).toBe(false); // already 8 chosen
+    expect(view.limits).toEqual({ min: 3, max: 8 });
+    expect(view.mustChoose).toBe(false);
+    expect(view.analyzed).toEqual(view.photos.map((p: Json) => p.key)); // all of them, no choosing
+    const sixth = (await (await upload(cookie)).json()) as Json;
+    expect(sixth).not.toHaveProperty("selected");
+    view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    expect(view.analyzed).toContain(sixth.key);
 
     analyzer.set("summary");
     await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
-    expect(analyzer.lastImages).toBe(8); // never more than 8 photos per analysis
+    expect(analyzer.lastImages).toBe(6); // every look is sent
 
-    // Up to 15, also when uploads arrive at the same time.
-    await seedLooks(cookie, 4);
+    // There's nothing to choose with 8 or fewer.
+    const choose = await call(cookie, "/api/inspiration/selection", { method: "PUT", body: { keys: [sixth.key] } });
+    expect(choose.status).toBe(409);
+    expect(((await choose.json()) as Json).error).toBe(COPY.noChoice);
+
+    // Up to 8, also when uploads arrive at the same time.
+    await seedLooks(cookie, 1);
     const results = await Promise.all(Array.from({ length: 3 }, () => upload(cookie)));
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     const full = results.filter((r) => r.status === 409);
     expect(full).toHaveLength(2);
     expect(((await full[0].json()) as Json).error).toBe(COPY.full);
     view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
-    expect(view.photos).toHaveLength(15);
-    expect(view.selected).toHaveLength(8);
-  });
-
-  it("choosing looks: up to 8 of her own, at least 3 to analyze; a new choice makes the analysis out of date", { timeout: 120_000 }, async () => {
-    const cookie = await student();
-    await seedLooks(cookie, 4);
+    expect(view.photos).toHaveLength(8);
+    expect(view.analyzed).toHaveLength(8);
     analyzer.set("summary");
     await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
-    const keys = ((await (await call(cookie, "/api/inspiration")).json()) as Json).photos.map((p: Json) => p.key) as string[];
-    const choose = (k: unknown) => call(cookie, "/api/inspiration/selection", { method: "PUT", body: { keys: k } });
+    expect(analyzer.lastImages).toBe(8);
+  });
 
-    const two = (await (await choose(keys.slice(0, 2))).json()) as Json;
-    expect(two).toEqual({ selected: keys.slice(0, 2), upToDate: false });
+  it("a student with more than 8 looks from before keeps them all and chooses which 8 are analyzed", { timeout: 120_000 }, async () => {
+    const cookie = await student();
+    const keys = await seedLegacyLooks(cookie, 12);
+    let view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    expect(view.photos).toHaveLength(12); // nothing deleted
+    expect(view.mustChoose).toBe(true);
+    expect(view.analyzed).toEqual(keys.slice(0, 8)); // her earlier choice is kept
+    expect(storage.keys().filter((k) => keys.includes(k))).toHaveLength(12);
+
+    // No new looks until she is back to 8 or fewer.
+    const add = await upload(cookie);
+    expect(add.status).toBe(409);
+    expect(((await add.json()) as Json).error).toBe(COPY.full);
+
+    const choose = (k: unknown) => call(cookie, "/api/inspiration/selection", { method: "PUT", body: { keys: k } });
+    const two = (await (await choose(keys.slice(4, 6))).json()) as Json;
+    expect(two).toEqual({ analyzed: keys.slice(4, 6), mustChoose: true, upToDate: false });
     const tooFew = await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
     expect(tooFew.status).toBe(400);
-    expect(((await tooFew.json()) as Json).error).toBe(COPY.tooFew);
+    expect(((await tooFew.json()) as Json).error).toBe(COPY.chooseMore);
 
-    // Back to the analyzed choice (any order): up to date again, no new analysis needed.
-    expect(((await (await choose([...keys].reverse())).json()) as Json).upToDate).toBe(true);
-    const calls = analyzer.calls;
-    expect(((await (await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).json()) as Json).reused).toBe(true);
-    expect(analyzer.calls).toBe(calls);
+    // Any order is stored in gallery order, and only 8 are ever sent.
+    const eight = keys.slice(4, 12);
+    expect(((await (await choose([...eight].reverse())).json()) as Json).analyzed).toEqual(eight);
+    analyzer.set("summary");
+    expect((await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} })).status).toBe(200);
+    expect(analyzer.lastImages).toBe(8);
 
     // Invalid choices change nothing.
     const other = await student("Noa");
     await seedLooks(other, 1);
     const noaKey = ((await (await call(other, "/api/inspiration")).json()) as Json).photos[0].key;
-    for (const bad of [[...keys, ...keys].slice(0, 9), [keys[0], keys[0]], [noaKey], ["inspiration/x/y.jpg"], "nope"]) {
+    for (const bad of [keys.slice(0, 9), [keys[0], keys[0]], [noaKey], ["inspiration/x/y.jpg"], "nope"]) {
       const res = await choose(bad);
       expect(res.status).toBe(400);
       expect(((await res.json()) as Json).error).toBe(COPY.badSelection);
     }
-    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).selected).toEqual(keys);
+    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).analyzed).toEqual(eight);
 
-    // Deleting a chosen look also removes it from the choice.
-    await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: keys[0] } });
-    expect(((await (await call(cookie, "/api/inspiration")).json()) as Json).selected).toEqual(keys.slice(1));
+    // Deleting down to 8: all of her remaining looks are analyzed and the choice disappears.
+    for (const key of keys.slice(0, 3)) await call(cookie, "/api/inspiration", { method: "DELETE", body: { key } });
+    const last = (await (await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: keys[3] } })).json()) as Json;
+    expect(last).toMatchObject({ ok: true, mustChoose: false, analyzed: keys.slice(4) });
+    view = (await (await call(cookie, "/api/inspiration")).json()) as Json;
+    expect(view.photos.map((p: Json) => p.key)).toEqual(keys.slice(4));
+    expect(view.mustChoose).toBe(false);
+    expect(view.latest.upToDate).toBe(true); // the 8 she analyzed are exactly what's left
   });
 
   it("upload and delete say whether the analysis is still up to date (My Style shows it without a reload)", { timeout: 120_000 }, async () => {
@@ -271,10 +314,11 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
     await seedLooks(cookie, 3);
     analyzer.set("summary");
     await call(cookie, "/api/onboarding/inspiration/analyze", { body: {} });
+    const keys = ((await (await call(cookie, "/api/inspiration")).json()) as Json).photos.map((p: Json) => p.key);
     const added = (await (await upload(cookie)).json()) as Json;
-    expect(added).toMatchObject({ selected: true, upToDate: false }); // a new chosen look
+    expect(added).toMatchObject({ upToDate: false }); // a new look is analyzed, so a new analysis is needed
     const deleted = (await (await call(cookie, "/api/inspiration", { method: "DELETE", body: { key: added.key } })).json()) as Json;
-    expect(deleted).toEqual({ ok: true, upToDate: true }); // back to the analyzed looks
+    expect(deleted).toEqual({ ok: true, upToDate: true, analyzed: keys, mustChoose: false }); // back to the analyzed looks
   });
 
   it("2 analyses per student per day; refused or unusable (billed) answers count, only unbilled failures are refunded", async () => {
@@ -419,16 +463,16 @@ describe.skipIf(!TEST_DATABASE_URL)("inspiration + style analysis (real Postgres
       await ensureProfile(db.app!, a, "A");
       await ensureProfile(db.app!, b, "B");
       const keyA = newInspirationKey(a);
-      expect(await addInspirationPhoto(db.app!, a, keyA, 15, 8)).toBe(true);
+      expect(await addInspirationPhoto(db.app!, a, keyA, 8)).toBe(true);
       expect(await setAnalysisSelection(db.app!, b, [keyA], 8)).toBe(false); // not B's look
-      expect((await getStyleState(db.app!, a))?.selected).toEqual([keyA]);
+      expect((await getStyleState(db.app!, a))?.analyzed).toEqual([keyA]);
       expect(await removeInspirationPhoto(db.app!, b, keyA)).toBe(false);
       const summary = (await createFakeStyleAnalyzer().analyze({ images: [], answers: {} })) as Extract<StyleResult, { kind: "summary" }>;
       await saveStyleSummary(db.app!, a, summary.summary, "hash-a");
       expect((await getStyleState(db.app!, b))?.summary).toBeNull();
       expect((await getStyleState(db.app!, b))?.photos).toEqual([]);
       expect((await getStyleState(db.app!, a))?.photos).toEqual([keyA]);
-      expect(await addInspirationPhoto(db.app!, "00000000-0000-0000-0000-000000000000", keyA, 15, 8)).toBe(false);
+      expect(await addInspirationPhoto(db.app!, "00000000-0000-0000-0000-000000000000", keyA, 8)).toBe(false);
     });
 
     it("the app role can't change the schema of the new tables", async () => {
