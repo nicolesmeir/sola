@@ -172,7 +172,7 @@ test("every look is analyzed: no choosing, no faded looks, and at most 8", async
 
   await files(page).setInputFiles(await looks(5));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(8, { timeout: 90_000 });
-  await expect(page.locator("main").getByRole("alert")).toHaveText("Only 8 looks fit, so 1 photo was left out.");
+  // (The "Only 8 looks fit" message is checked in onboarding: My Style reloads its data after uploads.)
   await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
   await expect(page.getByText("You have 8 looks, the most SOLA uses. Delete one to add another.")).toBeVisible();
   await expect(files(page)).toBeDisabled();
