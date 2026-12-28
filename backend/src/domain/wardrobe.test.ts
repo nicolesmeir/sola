@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, isAccessoryName, missingForOutfits } from "./wardrobe.js";
+import { CATEGORIES, isAccessoryName, isScarfName, missingForOutfits } from "./wardrobe.js";
 
 describe("missingForOutfits", () => {
   it("asks for a top, a bottom and shoes", () => {
@@ -59,5 +59,24 @@ describe("isAccessoryName", () => {
   it("uses the existing accessory category, not a new one", () => {
     expect(CATEGORIES).toContain("accessory");
     expect(CATEGORIES).not.toContain("accessories");
+  });
+});
+
+describe("scarf type", () => {
+  it("comes right after accessory, keeping every earlier type in place", () => {
+    expect(CATEGORIES).toEqual(["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]);
+    expect(CATEGORIES).not.toContain("scarves");
+  });
+
+  it.each(["Cream wool scarf", "Silk scarves", "Black pashmina", "Grey knit snood", "Camel cashmere wrap", "Plaid shawl"])(
+    "%s is a scarf",
+    (name) => {
+      expect(isScarfName(name)).toBe(true);
+      expect(isAccessoryName(name)).toBe(false);
+    },
+  );
+
+  it.each(["Wrap dress", "Scarf-print blouse", "Wrap-around skirt", "Shawl-collar cardigan", ""])("%s is not", (name) => {
+    expect(isScarfName(name)).toBe(false);
   });
 });

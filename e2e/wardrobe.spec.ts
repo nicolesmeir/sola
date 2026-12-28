@@ -120,6 +120,31 @@ test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page 
   await expect(page.getByText("Black loafers")).toHaveCount(0);
 });
 
+test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and filtered", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  await page.goto("/wardrobe");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
+  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await dialog.getByRole("radio", { name: "Scarf" }).click();
+  await expect(dialog.getByRole("radio", { name: "Scarf" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByLabel("Name").fill("Cream wool scarf");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByText("Scarf · Cream")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Scarf · Cream")).toBeVisible(); // saved, not just shown
+  await page.getByRole("button", { name: "Scarf (1)" }).click();
+  await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
   test.setTimeout(180_000); // the longest flow here (5 uploads, review, My Wardrobe) against a remote database
   await toWardrobeStep(page);
