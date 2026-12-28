@@ -110,10 +110,11 @@ test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page 
   await page.getByRole("button", { name: "All (3)" }).click();
   await expect(cards(page)).toHaveCount(3, { timeout: 60_000 }); // slow under full-suite load
 
-  // Delete (two taps), and it stays deleted after a reload.
+  // Delete asks first ("Delete this piece?"), and it stays deleted after a reload.
   await page.getByRole("button", { name: "Edit Black loafers" }).click();
   await dialog.getByRole("button", { name: "Delete piece" }).click();
-  await dialog.getByRole("button", { name: "Tap again to delete" }).click();
+  await dialog.getByRole("group", { name: "Delete this piece?" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
   await page.reload();
   await expect(page.getByText("2 pieces in your wardrobe.")).toBeVisible();
@@ -143,6 +144,60 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
+test("My Wardrobe: Delete piece asks first; Cancel keeps the piece, Delete removes it", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(2));
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const question = dialog.getByRole("group", { name: "Delete this piece?" });
+
+  // The first tap only asks: nothing is deleted, Save steps aside, and focus lands on the safe choice.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await expect(question).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await expect(question).toBeVisible();
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(question.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Delete piece" })).toHaveCount(0);
+  await page.reload();
+  await expect(cards(page)).toHaveCount(2); // still there
+
+  // Cancel: back to the normal footer, piece kept.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Delete piece" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+
+  // A question left open doesn't follow her: closing, or opening another piece, starts fresh.
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await expect(question).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Delete piece" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(cards(page)).toHaveCount(2);
+
+  // Delete: gone, the dialog closes, and it stays gone after a reload.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await question.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cards(page)).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText("Cream knit sweater")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" })).toBeVisible();
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
