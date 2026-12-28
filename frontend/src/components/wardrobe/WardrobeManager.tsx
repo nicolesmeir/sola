@@ -309,7 +309,12 @@ function EditDialog({
   const [colors, setColors] = useState<Color[]>(item.colors);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // What's in flight: Save shows "Saving…" only for a save, and every action waits for it.
+  const [pending, setPending] = useState<"save" | "delete" | null>(null);
+  const isSaving = pending === "save";
+  const busy = pending !== null;
+  // Set synchronously, so a fast double-click can't start a second request before React redraws.
+  const inFlight = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -323,30 +328,51 @@ function EditDialog({
     setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
   }
 
+  /** Runs one request at a time; always lets her try again, even if the request throws. */
+  async function once(kind: "save" | "delete", run: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(kind);
+    setError(null);
+    try {
+      await run();
+    } catch {
+      setError(kind === "save" ? "We couldn't save this piece. Please try again." : "We couldn't delete this piece. Please try again.");
+    } finally {
+      inFlight.current = false;
+      setPending(null);
+    }
+  }
+
   async function save() {
+    if (inFlight.current) return;
     if (!category) return setError("Please choose a type.");
     if (!colors.length) return setError("Please choose at least one color.");
-    setBusy(true);
-    const res = await updatePiece(item.id, { category, colors, name: name.trim() });
-    setBusy(false);
-    if ("error" in res) setError(res.error);
-    else onSaved(res.item);
+    await once("save", async () => {
+      const res = await updatePiece(item.id, { category, colors, name: name.trim() });
+      if ("error" in res) setError(res.error);
+      else onSaved(res.item);
+    });
   }
 
   async function remove() {
+    if (inFlight.current) return;
     if (!confirmDelete) return setConfirmDelete(true);
-    setBusy(true);
-    const res = await deletePiece(item.id);
-    setBusy(false);
-    if ("error" in res) setError(res.error);
-    else onDeleted(item.id);
+    await once("delete", async () => {
+      const res = await deletePiece(item.id);
+      if ("error" in res) setError(res.error);
+      else onDeleted(item.id);
+    });
   }
 
   return (
     <dialog
       ref={open}
       onClose={onClose}
+      // Esc waits until a save or delete has finished, so the dialog and the wardrobe stay in step.
+      onCancel={(e) => busy && e.preventDefault()}
       aria-labelledby="edit-title"
+      aria-busy={busy}
       className="m-auto w-[min(560px,calc(100vw-2rem))] rounded-2xl bg-surface-bright p-0 text-on-surface shadow-xl backdrop:bg-on-surface/40"
     >
       <div className="max-h-[85svh] overflow-y-auto p-6">
@@ -359,7 +385,13 @@ function EditDialog({
             </h2>
             {item.aiTagged && <p className="mt-1 text-body-sm text-on-surface-variant">Suggested by SOLA. Change anything that&apos;s off.</p>}
           </div>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-2 hover:bg-surface-container">
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            disabled={busy}
+            aria-label="Close"
+            className="rounded-full p-2 hover:bg-surface-container disabled:opacity-40"
+          >
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -436,9 +468,11 @@ function EditDialog({
             type="button"
             onClick={() => void save()}
             disabled={busy}
-            className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:opacity-60"
+            aria-busy={isSaving}
+            className="label-caps inline-flex h-11 items-center gap-2 rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:cursor-wait disabled:opacity-60"
           >
-            {busy ? "Saving…" : "Save"}
+            {isSaving && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />}
+            {isSaving ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
