@@ -6,6 +6,7 @@ export const CATEGORIES = [
   "shoes",
   "bag",
   "accessory",
+  "scarf",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -17,6 +18,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   shoes: "Shoes",
   bag: "Bags",
   accessory: "Accessories",
+  scarf: "Scarves",
 };
 
 export const FORMALITIES = ["casual", "smart-casual", "formal"] as const;
