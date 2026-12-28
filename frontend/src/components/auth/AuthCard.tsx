@@ -69,6 +69,7 @@ export function AuthCard({ mode, action }: Props) {
           type="email"
           autoComplete="email"
           autoCapitalize="none"
+          autoCorrect="off"
           spellCheck={false}
           icon="mail"
           placeholder="you@email.com"
