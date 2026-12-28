@@ -19,6 +19,7 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { COLOR_LIMIT_NOTICE, tapColor } from "@/lib/wardrobe/color-picker";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
@@ -278,6 +279,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
 
       {editing && (
         <EditDialog
+          key={editing.id} // each piece opens a fresh dialog: no notice or edits carried over
           item={editing}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
@@ -307,6 +309,8 @@ function EditDialog({
 }) {
   const [category, setCategory] = useState<Category | null>(item.category);
   const [colors, setColors] = useState<Color[]>(item.colors);
+  // Shown when she taps a 4th color; gone as soon as she unpicks one (or closes the dialog).
+  const [colorLimit, setColorLimit] = useState(false);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -320,7 +324,9 @@ function EditDialog({
   };
 
   function toggleColor(c: Color) {
-    setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
+    const next = tapColor(colors, c);
+    setColors(next.colors);
+    setColorLimit(next.atLimit);
   }
 
   async function save() {
@@ -414,6 +420,10 @@ function EditDialog({
               </button>
             ))}
           </div>
+          {/* Always on the page, so the message is announced when it appears. */}
+          <p role="status" className="mt-2 text-body-sm text-on-surface-variant empty:mt-0">
+            {colorLimit && COLOR_LIMIT_NOTICE}
+          </p>
         </fieldset>
 
         {error && (

@@ -145,6 +145,58 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
 });
 
+test("My Wardrobe: a 4th color keeps the 3 picked and says how to pick another; unpicking one clears it", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(2));
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const picker = dialog.getByRole("group", { name: "Colors (up to 3)" });
+  const picked = picker.getByRole("checkbox", { checked: true });
+  const notice = dialog.getByRole("status");
+  const NOTICE = "You can select up to 3 colors — unselect one to pick another.";
+
+  // Up to 3 colors: no notice.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await expect(picked).toHaveText(["Cream"]);
+  await picker.getByRole("checkbox", { name: "Navy" }).click();
+  await picker.getByRole("checkbox", { name: "Camel" }).click();
+  await expect(picked).toHaveText(["Cream", "Camel", "Navy"]); // on-screen order
+  await expect(notice).toHaveText("");
+
+  // A 4th: refused, the 3 stay, and the notice explains.
+  await picker.getByRole("checkbox", { name: "Red", exact: true }).click();
+  await expect(picker.getByRole("checkbox", { name: "Red", exact: true })).toHaveAttribute("aria-checked", "false");
+  await expect(picked).toHaveText(["Cream", "Camel", "Navy"]);
+  await expect(notice).toHaveText(NOTICE);
+
+  // Unpicking one clears it, and there's room for the new color.
+  await picker.getByRole("checkbox", { name: "Navy" }).click();
+  await expect(notice).toHaveText("");
+  await picker.getByRole("checkbox", { name: "Red", exact: true }).click();
+  await expect(picked).toHaveText(["Cream", "Camel", "Red"]);
+  await expect(notice).toHaveText("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Top · Cream, Camel, Red")).toBeVisible();
+
+  // The notice doesn't follow her: closing, or opening another piece, starts without it.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await picker.getByRole("checkbox", { name: "Navy" }).click();
+  await expect(notice).toHaveText(NOTICE);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await expect(notice).toHaveText("");
+  await expect(picked).toHaveText(["Cream", "Camel", "Red"]); // nothing unsaved kept either
+  await picker.getByRole("checkbox", { name: "Navy" }).click();
+  await expect(notice).toHaveText(NOTICE);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" }).click();
+  await expect(notice).toHaveText("");
+});
+
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
   test.setTimeout(180_000); // the longest flow here (5 uploads, review, My Wardrobe) against a remote database
   await toWardrobeStep(page);
