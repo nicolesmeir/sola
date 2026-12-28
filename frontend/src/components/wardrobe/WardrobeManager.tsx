@@ -396,7 +396,12 @@ function EditDialog({
         </fieldset>
 
         <fieldset className="mt-6">
-          <legend className="label-caps text-on-surface-variant">Colors (up to 3)</legend>
+          <legend className="label-caps text-on-surface-variant">
+            Colors (up to 3)
+            {/* Seen as "1/3"; heard via the live line below, so the group's name stays the same. */}
+            <span aria-hidden="true" className="ml-2 tabular-nums">{colors.length}/3</span>
+          </legend>
+          <span className="sr-only" aria-live="polite">{`${colors.length} of 3 colors selected`}</span>
           <div className="mt-2 flex flex-wrap gap-2">
             {COLORS.map((c) => (
               <button
