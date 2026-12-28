@@ -66,7 +66,7 @@ describe("STYLIST_SYSTEM", () => {
   });
 
   it("may add a scarf, outerwear, a bag or accessories, but a scarf never makes an outfit complete", () => {
-    expect(STYLIST_SYSTEM).toContain("Add outerwear, a scarf, a bag or accessories when they help (cold, rain, the occasion).");
+    expect(STYLIST_SYSTEM).toContain("Add outerwear, a blazer or a jacket, a scarf, a bag or accessories when they help (cold, rain, the occasion).");
     expect(STYLIST_SYSTEM).toContain("a top and a bottom, or a dress, plus shoes if she owns any");
   });
 

@@ -178,10 +178,29 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
 
     // The database itself allows scarf and still allows every earlier type, but nothing made up.
     const { rows } = await db.owner.query("select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'clothing_items'::regclass and conname = 'clothing_items_category_check'");
-    for (const t of ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]) expect(rows[0].def).toContain(`'${t}'`);
+    for (const t of ["top", "bottom", "dress", "outerwear", "blazer", "jacket", "shoes", "bag", "accessory", "scarf"]) expect(rows[0].def).toContain(`'${t}'`);
     await expect(
       db.owner.query("update clothing_items set category = 'scarves' where user_id = $1", [id]),
     ).rejects.toThrow(/clothing_items_category_check/);
+  });
+
+  it("accepts the blazer and jacket types, and outerwear pieces stay outerwear", async () => {
+    const a = app();
+    const { cookie, id } = await student(a, "Layers");
+    const piece = ((await (await upload(a, cookie)).json()) as Json).item;
+    const outer = await call(a, cookie, `/api/wardrobe/${piece.id}`, { method: "PATCH", body: { category: "outerwear" } });
+    expect(((await outer.json()) as Json).item.category).toBe("outerwear");
+    for (const type of ["blazer", "jacket"]) {
+      const res = await call(a, cookie, `/api/wardrobe/${piece.id}`, { method: "PATCH", body: { category: type } });
+      expect(res.status, type).toBe(200);
+      expect(((await res.json()) as Json).item.category).toBe(type);
+      const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+      expect(view.items.map((i: Json) => i.category)).toEqual([type]);
+    }
+    for (const bad of ["Blazer", "blazers", "Jacket", "jackets", "suit jacket"]) {
+      expect((await call(a, cookie, `/api/wardrobe/${piece.id}`, { method: "PATCH", body: { category: bad } })).status, bad).toBe(400);
+    }
+    await expect(db.owner.query("update clothing_items set category = 'coat' where user_id = $1", [id])).rejects.toThrow(/clothing_items_category_check/);
   });
 
   it("deleting a piece removes the photo too", async () => {

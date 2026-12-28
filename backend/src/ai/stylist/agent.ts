@@ -131,7 +131,7 @@ export function createClaudeStylist(
 
 /**
  * Local/tests only, never a network call. Uses the same tools (wardrobe, weather) and
- * builds simple valid outfits: a top + bottom or a dress, shoes, a coat when it's cold
+ * builds simple valid outfits: a top + bottom or a dress, shoes, a coat or jacket when it's cold
  * or rainy. Asks for what's missing when it can't.
  */
 export function createFakeStylist(): Stylist & { calls: number } {
@@ -146,7 +146,7 @@ export function createFakeStylist(): Stylist & { calls: number } {
       const weather = tools.state.weather;
       const cold = weather !== null && (weather.maxC < 14 || (weather.rainChance ?? 0) >= 60);
       const by = (c: Category) => ctx.items.filter((i) => i.category === c);
-      const [tops, bottoms, dresses, shoes, coats] = [by("top"), by("bottom"), by("dress"), by("shoes"), by("outerwear")];
+      const [tops, bottoms, dresses, shoes, coats] = [by("top"), by("bottom"), by("dress"), by("shoes"), [...by("outerwear"), ...by("jacket")]];
       const bases: string[][] = [];
       for (const t of tops) for (const b of bottoms) bases.push([t.id, b.id]);
       for (const d of dresses) bases.push([d.id]);

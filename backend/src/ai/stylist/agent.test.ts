@@ -110,6 +110,14 @@ describe("fake stylist (tests only)", () => {
     const tomorrow = await fake.style("one outfit for tomorrow", ctx());
     expect(tomorrow.kind === "answer" && tomorrow.answer.outfits[0].item_ids).toEqual(["t1", "b1", "s1", "c1"]);
   });
+
+  it("uses a jacket as her layer on the cold, rainy day; a blazer alone isn't enough", async () => {
+    const as = (category: "jacket" | "blazer") => ctx().items.map((i) => (i.id === "c1" ? { ...i, category } : i));
+    const jacket = await createFakeStylist().style("one outfit for tomorrow", ctx({ items: as("jacket") }));
+    expect(jacket).toMatchObject({ kind: "answer", answer: { outfits: [{ item_ids: ["t1", "b1", "s1", "c1"] }], missing: [] } });
+    const blazer = await createFakeStylist().style("one outfit for tomorrow", ctx({ items: as("blazer") }));
+    expect(blazer).toMatchObject({ kind: "answer", answer: { missing: ["outerwear"] } });
+  });
 });
 
 describe("get_style_profile (My Style edits reach the stylist)", () => {

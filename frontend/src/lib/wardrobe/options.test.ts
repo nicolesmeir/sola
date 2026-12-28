@@ -20,12 +20,27 @@ describe("itemTitle", () => {
 
 describe("scarf type", () => {
   it("is offered right after Accessory, in the same singular style as the other types", () => {
-    expect(CATEGORIES.map((c) => CATEGORY_NAMES[c])).toEqual(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+    expect(CATEGORIES.map((c) => CATEGORY_NAMES[c])).toEqual(["Top", "Bottom", "Dress", "Outerwear", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf"]);
     expect(CATEGORY_LABELS.scarf).toBe("Scarves");
   });
 
   it("titles an unnamed scarf by its type, and never counts as a top, bottom or shoes", () => {
     expect(itemTitle({ name: "", category: "scarf" })).toBe("Scarf");
     expect(missingForOutfits(["scarf", "dress"])).toEqual(["shoes"]);
+  });
+});
+
+describe("blazer and jacket types", () => {
+  it("are offered right after Outerwear, as Blazer and Jacket", () => {
+    const names = CATEGORIES.map((c) => CATEGORY_NAMES[c]);
+    const at = names.indexOf("Outerwear");
+    expect(names.slice(at, at + 3)).toEqual(["Outerwear", "Blazer", "Jacket"]);
+    expect([CATEGORY_LABELS.blazer, CATEGORY_LABELS.jacket]).toEqual(["Blazers", "Jackets"]);
+  });
+
+  it("title an unnamed piece by its type, and never count as a top, bottom or shoes", () => {
+    expect(itemTitle({ name: "", category: "blazer" })).toBe("Blazer");
+    expect(itemTitle({ name: "", category: "jacket" })).toBe("Jacket");
+    expect(missingForOutfits(["blazer", "jacket", "top", "bottom"])).toEqual(["shoes"]);
   });
 });

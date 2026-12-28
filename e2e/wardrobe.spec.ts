@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
+import { canUseTestDb, clearPieceType } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
@@ -33,9 +34,10 @@ const pieces = (n: number, from = 0) =>
 
 /** Sign up, answer the questionnaire, skip the analysis → wardrobe step. */
 async function toWardrobeStep(page: Page) {
+  const email = newEmail();
   await page.goto("/signup");
   await page.getByLabel("First name").fill("Maya");
-  await page.getByLabel("Email").fill(newEmail());
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/style$/);
@@ -48,6 +50,7 @@ async function toWardrobeStep(page: Page) {
   await page.getByRole("button", { name: "Continue without analysis for now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
+  return email;
 }
 
 const files = (page: Page) => page.locator("#wardrobe-files");
@@ -129,7 +132,7 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit piece" });
   const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
-  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf"]);
   await dialog.getByRole("radio", { name: "Scarf" }).click();
   await expect(dialog.getByRole("radio", { name: "Scarf" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByLabel("Name").fill("Cream wool scarf");
@@ -143,6 +146,47 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
+test("My Wardrobe: Blazer and Jacket come right after Outerwear, in the type pills, the type menu and the filters", async ({ page }) => {
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(2));
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
+
+  // Edit dialog: the pills, then save the sweater as a Blazer.
+  await page.goto("/wardrobe");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
+  await expect(types.nth(3)).toHaveText("Outerwear");
+  await expect(types.nth(4)).toHaveText("Blazer");
+  await expect(types.nth(5)).toHaveText("Jacket");
+  await dialog.getByRole("radio", { name: "Blazer" }).click();
+  await expect(dialog.getByRole("radio", { name: "Blazer" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByLabel("Name").fill("Cream wool blazer");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Blazer · Cream")).toBeVisible(); // saved, not just shown
+
+  // A piece without a type (as when AI tagging is off): pick Jacket from the card's menu.
+  test.skip(!canUseTestDb(), "needs the local test database to clear a piece's type");
+  await clearPieceType(email, "Charcoal wide-leg trousers");
+  await page.reload();
+  const menu = page.getByRole("combobox", { name: "Type of this piece" });
+  await expect(menu.locator("option")).toHaveText(["Choose type…", "Top", "Bottom", "Dress", "Outerwear", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await menu.selectOption({ label: "Jacket" });
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+
+  // Each has its own filter.
+  for (const type of ["Blazer", "Jacket"]) {
+    await page.getByRole("button", { name: `${type} (1)` }).click();
+    await expect(page.getByRole("button", { name: `${type} (1)` })).toHaveAttribute("aria-pressed", "true");
+    await expect(cards(page)).toHaveCount(1);
+  }
+  await expect(page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" })).toBeVisible();
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {

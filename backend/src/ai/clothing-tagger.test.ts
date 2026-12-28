@@ -91,7 +91,7 @@ describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)",
   });
 
   it("tells the model to use accessory for these pieces (prompt v3)", () => {
-    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v3");
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v4");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use accessory for watches, bracelets, rings, necklaces and chains");
     expect(CLOTHING_TAGGING_SYSTEM).toMatch(/hats, caps and beanies/);
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);
@@ -126,5 +126,32 @@ describe("scarves (scarves, shawls, pashminas, snoods, wraps)", () => {
     expect(CLOTHING_TAGGING_SYSTEM).toContain("accessory, scarf");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use scarf for scarves, shawls, pashminas, snoods and wraps.");
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/belts, scarves/);
+  });
+});
+
+describe("blazers and jackets", () => {
+  const tagAs = (category: string, name: string) =>
+    stub(200, message("end_turn", JSON.stringify({ is_clothing: true, category, colors: ["navy"], name }))).tagger.tag(Buffer.from("x"));
+
+  it.each([
+    ["outerwear", "Navy wool blazer", "blazer"],
+    ["top", "Oversized blazer jacket", "blazer"],
+    ["outerwear", "Denim jacket", "jacket"],
+    ["top", "Black leather jacket", "jacket"],
+  ])("files a piece the model typed as %s but named \"%s\" under %s", async (category, name, expected) => {
+    expect(await tagAs(category, name)).toEqual({ kind: "tags", tags: { category: expected, colors: ["navy"], name } });
+  });
+
+  it("keeps coats as outerwear and a blazer dress as a dress, and keeps blazer or jacket when the model chose it", async () => {
+    expect(await tagAs("outerwear", "Camel wool coat")).toMatchObject({ tags: { category: "outerwear" } });
+    expect(await tagAs("dress", "Blazer dress")).toMatchObject({ tags: { category: "dress" } });
+    expect(await tagAs("blazer", "Navy tailored piece")).toMatchObject({ tags: { category: "blazer" } });
+    expect(await tagAs("jacket", "Khaki bomber")).toMatchObject({ tags: { category: "jacket" } });
+  });
+
+  it("tells the model about both types (prompt v4)", () => {
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("outerwear, blazer, jacket, shoes");
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("a blazer is blazer, a jacket is jacket, and a coat is outerwear.");
+    expect(CLOTHING_TAGGING_SYSTEM).not.toContain("a blazer, coat or jacket is outerwear");
   });
 });

@@ -1,5 +1,5 @@
 /** Clothing types SOLA styles with (matches clothing_items' check constraint). Mirrors frontend/src/lib/types.ts. */
-export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"] as const;
+export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "blazer", "jacket", "shoes", "bag", "accessory", "scarf"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /**
@@ -46,6 +46,28 @@ export const SCARF_NOUNS = new Set([
 export function isScarfName(name: string): boolean {
   const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
   return words.length > 0 && SCARF_NOUNS.has(words[words.length - 1]);
+}
+
+/**
+ * Blazers and jackets get their own types, by the same last-word rule: "Navy wool blazer" and
+ * "Blazer jacket" are blazers, "Denim jacket" is a jacket. "Blazer dress" stays a dress and
+ * "Jacket-print top" a top; coats and everything else the model calls outerwear stay outerwear.
+ */
+function lastWords(name: string): string[] {
+  return name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean).slice(-2);
+}
+const BLAZERS = new Set(["blazer", "blazers"]);
+const JACKETS = new Set(["jacket", "jackets"]);
+
+export function isBlazerName(name: string): boolean {
+  const words = lastWords(name);
+  const last = words.at(-1) ?? "";
+  const before = words.length === 2 ? words[0] : "";
+  return BLAZERS.has(last) || (JACKETS.has(last) && BLAZERS.has(before));
+}
+
+export function isJacketName(name: string): boolean {
+  return JACKETS.has(lastWords(name).at(-1) ?? "") && !isBlazerName(name);
 }
 
 /** Wardrobe setup: 5 typed pieces to continue, 10 encouraged (pilot metric). */
