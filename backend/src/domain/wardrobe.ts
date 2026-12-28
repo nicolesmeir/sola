@@ -7,10 +7,20 @@ export type Category = (typeof CATEGORIES)[number];
  * consistent, so outfit generation can match colors. Mirrors frontend/src/lib/wardrobe/colors.ts.
  */
 export const COLORS = [
-  "black", "white", "cream", "beige", "camel", "brown", "grey", "navy", "blue", "denim",
+  "black", "white", "cream", "beige", "camel", "brown", "light-grey", "dark-grey", "navy", "blue", "denim",
   "green", "olive", "red", "burgundy", "pink", "purple", "yellow", "orange", "gold", "silver", "multicolor",
 ] as const;
 export type Color = (typeof COLORS)[number];
+
+/**
+ * Colors no longer offered but still valid on saved pieces: "grey" (split into light-grey and
+ * dark-grey on 2026-12-28). Pieces keep them until the student changes them, saving one back
+ * is allowed (so renaming an old grey piece still works), and the AI can no longer pick them.
+ */
+export const LEGACY_COLORS = ["grey"] as const;
+/** Every color a saved piece may have: what's offered now plus the legacy ones. */
+export const STORED_COLORS = [...COLORS, ...LEGACY_COLORS] as const;
+export type StoredColor = (typeof STORED_COLORS)[number];
 
 /**
  * Pieces that always belong under "accessory" (the ACCESSORY tab): watches, bracelets, rings,

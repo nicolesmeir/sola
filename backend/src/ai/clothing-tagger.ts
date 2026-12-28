@@ -103,7 +103,7 @@ export function createClaudeClothingTagger(
  */
 const FAKE_BY_COLOR: { rgb: [number, number, number]; category: Category; color: Color; name: string }[] = [
   { rgb: [243, 237, 226], category: "top", color: "cream", name: "Cream knit sweater" },
-  { rgb: [54, 57, 59], category: "bottom", color: "grey", name: "Charcoal wide-leg trousers" },
+  { rgb: [54, 57, 59], category: "bottom", color: "dark-grey", name: "Charcoal wide-leg trousers" },
   { rgb: [31, 30, 29], category: "shoes", color: "black", name: "Black loafers" },
   { rgb: [233, 220, 195], category: "dress", color: "beige", name: "Champagne slip dress" },
   { rgb: [200, 162, 122], category: "outerwear", color: "camel", name: "Camel trench coat" },

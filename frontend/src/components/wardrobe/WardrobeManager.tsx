@@ -9,9 +9,11 @@ import type { Category } from "@/lib/types";
 import {
   CATEGORIES,
   CATEGORY_NAMES,
-  COLOR_SWATCHES,
-  COLORS,
   colorLabel,
+  colorSwatch,
+  isLegacyColor,
+  PICKER_COLORS,
+  pickableColors,
   itemTitle,
   missingForOutfits,
   varietyHint,
@@ -306,7 +308,9 @@ function EditDialog({
   onDeleted: (id: string) => void;
 }) {
   const [category, setCategory] = useState<Category | null>(item.category);
-  const [colors, setColors] = useState<Color[]>(item.colors);
+  // A color no longer offered (an older piece's "Grey") has no button, so it starts unticked.
+  const [colors, setColors] = useState<Color[]>(() => pickableColors(item.colors));
+  const hadLegacyColor = item.colors.some(isLegacyColor);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -397,8 +401,9 @@ function EditDialog({
 
         <fieldset className="mt-6">
           <legend className="label-caps text-on-surface-variant">Colors (up to 3)</legend>
+          {hadLegacyColor && <p className="mt-1 text-body-sm text-on-surface-variant">Grey is now Light Grey or Dark Grey. Choose the one that fits.</p>}
           <div className="mt-2 flex flex-wrap gap-2">
-            {COLORS.map((c) => (
+            {PICKER_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
@@ -409,7 +414,7 @@ function EditDialog({
                   colors.includes(c) ? "border-primary-container ring-1 ring-primary-container" : "border-outline-variant hover:bg-blush-wash"
                 }`}
               >
-                <span aria-hidden="true" className="h-4 w-4 rounded-full border border-outline-variant" style={{ background: COLOR_SWATCHES[c] }} />
+                <span aria-hidden="true" className="h-4 w-4 rounded-full border border-outline-variant" style={{ background: colorSwatch(c) }} />
                 {colorLabel(c)}
               </button>
             ))}

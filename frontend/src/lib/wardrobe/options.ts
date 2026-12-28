@@ -8,7 +8,8 @@ export const COLOR_SWATCHES = {
   beige: "#E2D3BC",
   camel: "#C8A27A",
   brown: "#6B4A33",
-  grey: "#9A9A9A",
+  "light-grey": "#CFCECB",
+  "dark-grey": "#5C5B59",
   navy: "#1F2A44",
   blue: "#4A78B5",
   denim: "#5B7493",
@@ -27,6 +28,30 @@ export const COLOR_SWATCHES = {
 export type Color = keyof typeof COLOR_SWATCHES;
 export const COLORS = Object.keys(COLOR_SWATCHES) as Color[];
 
+/**
+ * Colors no longer offered but still on older saved pieces (same as LEGACY_COLORS in the
+ * backend). Cards still name them; the color picker never shows them (see pickableColors).
+ */
+export const LEGACY_COLOR_SWATCHES = { grey: "#9A9A9A" } as const;
+export type LegacyColor = keyof typeof LEGACY_COLOR_SWATCHES;
+export type StoredColor = Color | LegacyColor;
+export const LEGACY_COLORS = Object.keys(LEGACY_COLOR_SWATCHES) as LegacyColor[];
+export const isLegacyColor = (c: string): c is LegacyColor => Object.hasOwn(LEGACY_COLOR_SWATCHES, c);
+
+/** The colors the picker shows: exactly the current ones, never a legacy color like "grey". */
+export const PICKER_COLORS: readonly Color[] = COLORS;
+const isPickerColor = (c: string): c is Color => (PICKER_COLORS as readonly string[]).includes(c);
+/**
+ * A saved piece's colors as the picker starts with them: legacy (and unknown) colors are left
+ * out, since they have no button. Saving then replaces them with what the student picks.
+ */
+export const pickableColors = (saved: readonly string[]): Color[] => saved.filter(isPickerColor);
+
+const COLOR_NAMES: Partial<Record<StoredColor, string>> = { "light-grey": "Light Grey", "dark-grey": "Dark Grey" };
+/** A swatch for any saved color; an unknown value gets a neutral one instead of crashing. */
+export const colorSwatch = (c: string): string =>
+  (COLOR_SWATCHES as Record<string, string>)[c] ?? (LEGACY_COLOR_SWATCHES as Record<string, string>)[c] ?? "transparent";
+
 export const CATEGORY_NAMES: Record<Category, string> = {
   top: "Top",
   bottom: "Bottom",
@@ -38,7 +63,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
 };
 export { CATEGORIES };
 
-export const colorLabel = (c: Color) => c.charAt(0).toUpperCase() + c.slice(1);
+export const colorLabel = (c: string) => COLOR_NAMES[c as StoredColor] ?? c.charAt(0).toUpperCase() + c.slice(1);
 
 /** A piece as the wardrobe API returns it (photo via a short-lived link). */
 export type WardrobeItem = {
@@ -46,7 +71,7 @@ export type WardrobeItem = {
   url: string;
   name: string;
   category: Category | null;
-  colors: Color[];
+  colors: StoredColor[];
   aiTagged: boolean;
 };
 

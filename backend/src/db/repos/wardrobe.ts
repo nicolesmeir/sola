@@ -2,7 +2,7 @@
  * Wardrobe items (clothing_items). Every function takes the signed-in user's id from the
  * verified session and touches only that user's rows; wardrobe.db.test.ts checks isolation.
  */
-import type { Category, Color } from "../../domain/wardrobe.js";
+import type { Category, StoredColor } from "../../domain/wardrobe.js";
 import type { Db } from "../pool.js";
 import type { TxDb } from "./ai-usage.js";
 
@@ -11,7 +11,7 @@ export type WardrobeItem = {
   imagePath: string;
   name: string;
   category: Category | null;
-  colors: Color[];
+  colors: StoredColor[];
   aiTagged: boolean;
   userCorrected: boolean;
 };
@@ -21,7 +21,7 @@ type Row = {
   image_path: string;
   name: string;
   category: Category | null;
-  colors: Color[];
+  colors: StoredColor[];
   ai_tagged: boolean;
   user_corrected: boolean;
 };
@@ -47,7 +47,7 @@ export async function countItems(db: Db, userId: string): Promise<number> {
   return rows[0].n;
 }
 
-export type NewItem = { imagePath: string; category: Category | null; colors: Color[]; name: string; aiTagged: boolean };
+export type NewItem = { imagePath: string; category: Category | null; colors: StoredColor[]; name: string; aiTagged: boolean };
 
 /**
  * Adds an item while the student has fewer than `max` (a soft cap: two simultaneous
@@ -78,7 +78,7 @@ export async function addItem(db: TxDb, userId: string, item: NewItem, max: numb
   }
 }
 
-export type ItemPatch = Partial<{ category: Category; colors: Color[]; name: string }>;
+export type ItemPatch = Partial<{ category: Category; colors: StoredColor[]; name: string }>;
 
 /**
  * The student edits an item. If AI had tagged it, the item is marked user_corrected (the

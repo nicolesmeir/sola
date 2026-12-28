@@ -18,7 +18,7 @@ import { addItem, countItems, deleteItem, listItems, updateItem, type WardrobeIt
 import { ONBOARDING_ORDER, type OnboardingStep } from "../domain/onboarding.js";
 import {
   CATEGORIES,
-  COLORS,
+  STORED_COLORS,
   GOAL_WARDROBE_ITEMS,
   MAX_ITEM_COLORS,
   MAX_ITEM_NAME,
@@ -56,7 +56,7 @@ const patchSchema = z
   .strictObject({
     category: z.enum(CATEGORIES),
     colors: z
-      .array(z.enum(COLORS))
+      .array(z.enum(STORED_COLORS))
       .min(1)
       .max(MAX_ITEM_COLORS)
       .refine((c) => new Set(c).size === c.length),

@@ -2,11 +2,11 @@
  * The stylist agent's read-only tools. They only ever read the signed-in student's own
  * data (passed in by the route), so the model can't reach anyone else's wardrobe.
  */
-import { CATEGORIES, type Category, type Color } from "../../domain/wardrobe.js";
+import { CATEGORIES, type Category, type StoredColor } from "../../domain/wardrobe.js";
 import { safeErrorSummary } from "../../log.js";
 import type { DayWeather, WeatherClient } from "../../weather/weather.js";
 
-export type StylistItem = { id: string; name: string; category: Category; colors: Color[] };
+export type StylistItem = { id: string; name: string; category: Category; colors: StoredColor[] };
 export type StylistContext = {
   items: StylistItem[];
   /** summaryUpToDate: false when she changed her answers or photos after the analysis. */

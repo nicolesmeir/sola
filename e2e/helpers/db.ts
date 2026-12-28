@@ -52,3 +52,19 @@ export async function storedDisplayName(email: string): Promise<string | null> {
     await client.end();
   }
 }
+
+/** Sets the stored colors of a test account's piece by name, e.g. to recreate one saved with "grey" before the split. */
+export async function setPieceColors(email: string, pieceName: string, colors: string[]) {
+  if (!email.endsWith("@example.test")) throw new Error("Only throwaway test accounts may be changed");
+  const client = new pg.Client({ connectionString: databaseUrl()! });
+  await client.connect();
+  try {
+    const { rowCount } = await client.query(
+      `update clothing_items set colors = $3 where user_id = (select id from "user" where email = $1) and name = $2`,
+      [email, pieceName, colors],
+    );
+    if (rowCount !== 1) throw new Error("test piece not found");
+  } finally {
+    await client.end();
+  }
+}

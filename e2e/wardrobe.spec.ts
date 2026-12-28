@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
+import { canUseTestDb, setPieceColors } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
@@ -31,11 +32,12 @@ const pieces = (n: number, from = 0) =>
     })),
   );
 
-/** Sign up, answer the questionnaire, skip the analysis → wardrobe step. */
+/** Sign up, answer the questionnaire, skip the analysis → wardrobe step. Returns the account's email. */
 async function toWardrobeStep(page: Page) {
+  const email = newEmail();
   await page.goto("/signup");
   await page.getByLabel("First name").fill("Maya");
-  await page.getByLabel("Email").fill(newEmail());
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/style$/);
@@ -48,6 +50,7 @@ async function toWardrobeStep(page: Page) {
   await page.getByRole("button", { name: "Continue without analysis for now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
+  return email;
 }
 
 const files = (page: Page) => page.locator("#wardrobe-files");
@@ -81,6 +84,51 @@ test("wardrobe step: 5 pieces tagged by AI → review → start styling", async 
   await page.getByRole("button", { name: "Start styling" }).click();
   await expect(page).toHaveURL(/\/stylist$/);
   await expect(page.getByText("Finish your style setup to unlock outfits.")).toHaveCount(0);
+});
+
+test("My Wardrobe: Light Grey and Dark Grey replace Grey, and a piece saved as Grey still opens and saves", async ({ page }) => {
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(2)); // cream sweater + charcoal trousers (tagged dark grey)
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+  await expect(page.getByText("Bottom · Dark Grey")).toBeVisible();
+
+  // The picker offers Light Grey and Dark Grey, and no plain Grey.
+  await page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  await expect(dialog.getByRole("checkbox", { name: "Dark Grey" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("checkbox", { name: "Grey", exact: true })).toHaveCount(0);
+  await dialog.getByRole("checkbox", { name: "Light Grey" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Bottom · Dark Grey, Light Grey")).toBeVisible();
+
+  // A piece saved with the old "grey" before the split still loads and shows as Grey on its card…
+  test.skip(!canUseTestDb(), "needs the local test database to recreate an older piece");
+  await setPieceColors(email, "Cream knit sweater", ["grey"]);
+  await page.reload();
+  await expect(page.getByText("Top · Grey")).toBeVisible();
+
+  // …but the picker never shows a Grey button: only Light Grey and Dark Grey, with a short hint.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const picker = dialog.getByRole("group", { name: "Colors (up to 3)" });
+  await expect(picker.getByRole("checkbox", { name: "Grey", exact: true })).toHaveCount(0);
+  await expect(picker.getByRole("checkbox", { name: /grey/i })).toHaveText(["Light Grey", "Dark Grey"]);
+  await expect(picker.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(dialog.getByText("Grey is now Light Grey or Dark Grey. Choose the one that fits.")).toBeVisible();
+
+  // Saving asks for a color, then stores the new grey in place of the old one.
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Please choose at least one color.");
+  await picker.getByRole("checkbox", { name: "Light Grey" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  await expect(page.getByText("Top · Light Grey")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Soft knit sweater" }).click();
+  await expect(dialog.getByText(/Grey is now/)).toHaveCount(0); // no hint once it's a current color
 });
 
 test("My Wardrobe: edit a piece, filter by type, delete a piece", async ({ page }) => {

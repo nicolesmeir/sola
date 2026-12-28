@@ -90,8 +90,8 @@ describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)",
     expect(cleanTags({ is_clothing: true, category: "accessory", colors: ["silver"], name: "Silver hoop earrings" }).category).toBe("accessory");
   });
 
-  it("tells the model to use accessory for these pieces (prompt v2)", () => {
-    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v2");
+  it("tells the model to use accessory for these pieces (prompt v3)", () => {
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v3");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use accessory for watches, bracelets, rings, necklaces and chains");
     expect(CLOTHING_TAGGING_SYSTEM).toMatch(/hats, caps and beanies/);
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);

@@ -236,6 +236,29 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
     });
   });
 
+  it("light-grey and dark-grey are saved; a piece stored with the old grey still lists and saves", async () => {
+    const a = app();
+    const { cookie, id } = await student(a, "Greys");
+    const item = ((await (await upload(a, cookie)).json()) as Json).item;
+    const patch = (body: Json) => call(a, cookie, `/api/wardrobe/${item.id}`, { method: "PATCH", body });
+
+    const res = await patch({ colors: ["light-grey", "dark-grey"] });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Json).item.colors).toEqual(["light-grey", "dark-grey"]);
+
+    // Saved before the split: no migration, the stored value stays as it is.
+    await db.owner.query("update clothing_items set colors = '{grey}' where user_id = $1", [id]);
+    const listed = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+    expect(listed.items[0].colors).toEqual(["grey"]);
+    const renamed = await patch({ name: "Soft knit sweater", colors: ["grey"] }); // the dialog sends her colors back
+    expect(renamed.status).toBe(200);
+    expect(((await renamed.json()) as Json).item).toMatchObject({ name: "Soft knit sweater", colors: ["grey"] });
+
+    for (const bad of [["gray"], ["light grey"], ["Light Grey"], ["light-gray"]]) {
+      expect((await patch({ colors: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it("simultaneous uploads can't go past the wardrobe cap (one lock per student)", async () => {
     const a = await insertUser(db.app!, "Cap");
     const b = await insertUser(db.app!, "Other");
