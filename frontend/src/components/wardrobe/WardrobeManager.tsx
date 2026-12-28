@@ -14,6 +14,8 @@ import {
   colorLabel,
   itemTitle,
   missingForOutfits,
+  missingPieceFields,
+  PIECE_FIELD_ERRORS,
   varietyHint,
   type Color,
   type WardrobeItem,
@@ -309,9 +311,15 @@ function EditDialog({
   const [colors, setColors] = useState<Color[]>(item.colors);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
+  // Field messages appear after the first Save, and each one goes away as soon as that field is filled.
+  const [triedSave, setTriedSave] = useState(false);
+  const missing = triedSave ? missingPieceFields({ name, category, colors }) : [];
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLFieldSetElement>(null);
+  const colorsRef = useRef<HTMLFieldSetElement>(null);
 
   // Native modal dialog: focus trap, Esc to close, backdrop.
   const open = (el: HTMLDialogElement | null) => {
@@ -324,8 +332,16 @@ function EditDialog({
   }
 
   async function save() {
-    if (!category) return setError("Please choose a type.");
-    if (!colors.length) return setError("Please choose at least one color.");
+    setError(null);
+    const stillMissing = missingPieceFields({ name, category, colors });
+    if (stillMissing.length || !category) {
+      setTriedSave(true);
+      // Take her to the first field that needs her (name, then type, then colors).
+      const first = { name: nameRef, type: typeRef, colors: colorsRef }[stillMissing[0] ?? "type"].current;
+      if (first instanceof HTMLInputElement) first.focus();
+      else first?.querySelector<HTMLButtonElement>("button")?.focus();
+      return;
+    }
     setBusy(true);
     const res = await updatePiece(item.id, { category, colors, name: name.trim() });
     setBusy(false);
@@ -367,15 +383,21 @@ function EditDialog({
         <label className="mt-6 block">
           <span className="label-caps text-on-surface-variant">Name</span>
           <input
+            ref={nameRef}
             value={name}
             maxLength={60}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Cream ribbed sweater"
-            className="mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md outline-none focus:border-blush-deep"
+            aria-invalid={missing.includes("name") || undefined}
+            aria-describedby={missing.includes("name") ? "edit-name-error" : undefined}
+            className={`mt-2 w-full rounded-lg border bg-surface-container-lowest px-4 py-3 text-body-md outline-none ${
+              missing.includes("name") ? "border-error" : "border-outline-variant focus:border-blush-deep"
+            }`}
           />
         </label>
+        <FieldError id="edit-name-error" show={missing.includes("name")} message={PIECE_FIELD_ERRORS.name} />
 
-        <fieldset className="mt-6">
+        <fieldset ref={typeRef} className="mt-6" aria-describedby={missing.includes("type") ? "edit-type-error" : undefined}>
           <legend className="label-caps text-on-surface-variant">Type</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (
@@ -393,9 +415,10 @@ function EditDialog({
               </button>
             ))}
           </div>
+          <FieldError id="edit-type-error" show={missing.includes("type")} message={PIECE_FIELD_ERRORS.type} />
         </fieldset>
 
-        <fieldset className="mt-6">
+        <fieldset ref={colorsRef} className="mt-6" aria-describedby={missing.includes("colors") ? "edit-colors-error" : undefined}>
           <legend className="label-caps text-on-surface-variant">Colors (up to 3)</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {COLORS.map((c) => (
@@ -414,6 +437,7 @@ function EditDialog({
               </button>
             ))}
           </div>
+          <FieldError id="edit-colors-error" show={missing.includes("colors")} message={PIECE_FIELD_ERRORS.colors} />
         </fieldset>
 
         {error && (
@@ -443,5 +467,14 @@ function EditDialog({
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** A short message under one field of the edit dialog, announced politely when it appears. */
+function FieldError({ id, show, message }: { id: string; show: boolean; message: string }) {
+  return (
+    <p id={id} role="alert" aria-live="polite" className="mt-2 text-body-sm text-error empty:mt-0">
+      {show && message}
+    </p>
   );
 }

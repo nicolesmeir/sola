@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
+import { canUseTestDb, clearPieceType } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
@@ -33,9 +34,10 @@ const pieces = (n: number, from = 0) =>
 
 /** Sign up, answer the questionnaire, skip the analysis → wardrobe step. */
 async function toWardrobeStep(page: Page) {
+  const email = newEmail();
   await page.goto("/signup");
   await page.getByLabel("First name").fill("Maya");
-  await page.getByLabel("Email").fill(newEmail());
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/style$/);
@@ -48,6 +50,7 @@ async function toWardrobeStep(page: Page) {
   await page.getByRole("button", { name: "Continue without analysis for now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
+  return email;
 }
 
 const files = (page: Page) => page.locator("#wardrobe-files");
@@ -143,6 +146,65 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
+test("My Wardrobe: Save explains a missing name, type or color under that field, and each message clears once it's fixed", async ({ page }) => {
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  await page.goto("/wardrobe");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const nameField = dialog.getByLabel("Name");
+  const nameError = dialog.getByText("Please add a name for this piece.");
+  const typeError = dialog.getByText("Please choose a type.");
+  const colorError = dialog.getByText("Please pick at least one color.");
+  await expect(dialog.getByRole("alert")).toHaveText(["", "", ""]); // nothing shown before she tries to save
+
+  // No name and no color: two messages, each under its own field; the dialog stays open.
+  await nameField.fill("   ");
+  await dialog.getByRole("checkbox", { name: "Cream" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(nameError).toBeVisible();
+  await expect(colorError).toBeVisible();
+  await expect(typeError).toHaveCount(0);
+  await expect(nameField).toBeFocused(); // taken to the first field that needs her
+  await expect(nameField).toHaveAttribute("aria-invalid", "true");
+  await expect(nameField).toHaveAttribute("aria-describedby", "edit-name-error");
+  await expect(dialog.getByRole("group", { name: "Colors (up to 3)" })).toHaveAttribute("aria-describedby", "edit-colors-error");
+  await expect(dialog.locator("#edit-name-error")).toHaveText("Please add a name for this piece.");
+  await expect(dialog.locator("#edit-colors-error")).toHaveText("Please pick at least one color.");
+
+  // Each message goes as soon as that field is filled, without saving again.
+  await nameField.fill("Soft knit sweater");
+  await expect(nameError).toHaveCount(0);
+  await expect(nameField).not.toHaveAttribute("aria-invalid");
+  await expect(colorError).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "Camel" }).click();
+  await expect(colorError).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Top · Camel")).toBeVisible();
+
+  // A piece without a type (as when AI tagging is off): the message sits under Type.
+  test.skip(!canUseTestDb(), "needs the local test database to clear a piece's type");
+  await clearPieceType(email, "Soft knit sweater");
+  await page.reload();
+  await page.getByRole("button", { name: "Edit Soft knit sweater" }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(typeError).toBeVisible();
+  await expect(dialog.locator("#edit-type-error")).toHaveText("Please choose a type.");
+  await expect(dialog.getByRole("group", { name: "Type" })).toHaveAttribute("aria-describedby", "edit-type-error");
+  await expect(nameError).toHaveCount(0);
+  await expect(colorError).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: "Top" })).toBeFocused();
+  await dialog.getByRole("radio", { name: "Bottom" }).click();
+  await expect(typeError).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Bottom · Camel")).toBeVisible();
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
