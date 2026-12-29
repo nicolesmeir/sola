@@ -77,6 +77,11 @@ test("set a city, ask in your own words, get weather-aware collages, select one"
   await looks.first().getByRole("button", { name: "Select outfit" }).click();
   await expect(looks.first().getByRole("button", { name: "Selected" })).toHaveAttribute("aria-pressed", "true");
   await expect(looks.nth(1).getByRole("button", { name: "Select outfit" })).toBeVisible();
+  // After choosing, a quiet invitation to the pilot survey (new tab, no referrer).
+  const survey = page.getByRole("link", { name: /Share your feedback/ });
+  await expect(survey).toHaveAttribute("href", /^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]+\/viewform$/);
+  await expect(survey).toHaveAttribute("target", "_blank");
+  await expect(survey).toHaveAttribute("rel", "noopener noreferrer");
 });
 
 test("a starter chip works too, without a city (no weather)", async ({ page }) => {
