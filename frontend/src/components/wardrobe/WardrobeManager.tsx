@@ -19,14 +19,10 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
-const TAGGING_NOTE: Record<Exclude<Tagging, "tagged" | "off">, string> = {
-  limit: "SOLA has reached today's automatic tagging limit, so please choose the type yourself.",
-  unrecognized: "SOLA couldn't recognize a piece, so please choose its type.",
-  unavailable: "Automatic tagging didn't respond, so please choose the type yourself.",
-};
 
 /**
  * Onboarding step 3 (Stitch `digital_wardrobe_setup`) and My Wardrobe (Stitch
