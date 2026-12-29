@@ -114,6 +114,13 @@ export default function PrivacyPage() {
                 <span className="font-medium">Google Fonts</span> serves the icon font, so your browser contacts Google
                 when a page loads.
               </li>
+              <li>
+                <span className="font-medium">Google Forms</span> runs our optional feedback survey (&ldquo;Give
+                feedback&rdquo;). It opens on Google&rsquo;s site, doesn&rsquo;t ask for your name or email and
+                doesn&rsquo;t need a Google sign-in. Your answers are processed by Google and kept in the SOLA
+                team&rsquo;s Google account, separate from your SOLA account, so we can&rsquo;t link them to you. Please
+                don&rsquo;t write personal details in the free-text answer.
+              </li>
             </ul>
           </section>
 

@@ -74,6 +74,8 @@ test.describe("site chrome", () => {
     await expect(main).not.toContainText("not used to train");
     await expect(main).not.toContainText(/delete my account|Account page/i);
     await expect(main.getByRole("link", { name: /its own privacy policy/ })).toHaveAttribute("href", "https://www.anthropic.com/legal/privacy");
+    // The feedback survey runs on Google Forms.
+    await expect(main).toContainText("Google Forms runs our optional feedback survey");
     // Nothing wider than the screen (phones included).
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // Full-page screenshots for review (uploaded by CI as "page-screenshots").
