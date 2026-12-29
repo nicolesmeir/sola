@@ -84,6 +84,7 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 5. Separate secrets and Neon branches per environment. The `dev` and `production` variable sets must not share `BETTER_AUTH_SECRET` or a Neon branch.
 
 ## Verifying a deploy
+- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md) (`npm run smoke -- <frontend URL>`, or Actions → **Smoke checks**). They check public pages, the 404 page, security headers, the secure session cookie and backend isolation without creating accounts, so they're safe for `production`.
 - **`dev`:** run the regression specs that don't create accounts against the live URL:
   ```bash
   E2E_BASE_URL=https://frontend-dev-34b96cab.up.railway.app npx playwright test \
@@ -93,24 +94,42 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 - **`production`:** no E2E suite. One manual sign-up → questionnaire → log-in smoke test, then delete that account.
 - **Design:** screenshots of `/`, `/login`, `/signup` and the questionnaire match the local build. On 2026-12-20 the deployed `dev` pages were byte-for-byte identical to the original baseline.
 
+## Release checklist: confirm the deployed commit (added 2026-12-29)
+**Always check that each service runs the expected commit. A green status isn't enough.** On 2026-12-28 two PRs merged 43 seconds apart: #62 (code), then #64 (docs only). Railway evaluated its watch paths on the newest commit alone, so it marked **both** dev services `SKIPPED`. Dev kept running the code from before #62 while everything looked green.
+
+After every merge into `dev`, and at every production deploy:
+1. Note the expected commit, i.e. the head of the branch the environment deploys from (`git rev-parse origin/dev` or `origin/main`).
+2. For **each** service (`frontend` and `backend`), open its latest deployment and compare its commit with the expected one. In the dashboard: service → Deployments, the commit under the newest entry. Via MCP: `list-deployments`, `meta.commitHash`.
+3. A `SUCCESS` on an older commit, or a `SKIPPED` for a push that included code, means the code wasn't deployed. Redeploy that exact commit (dashboard: ⋮ → Redeploy, or "Deploy latest commit"; MCP: `redeploy` with `commitSha`), then check again.
+4. Only then run the smoke and security checks, and for production also confirm `robots.txt` matches the environment (indexed only in production, once PR #51 is merged).
+
 ## Seeing the services in the dashboard
 railway.com → **Projects** → **sola** → environment switcher at the top → **dev**. The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.
 
 ## Costs
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
 - **Neon:** Free plan, $0.
-- **Railway Bucket** (`sola-photos`, `dev` only, created 2026-12-21): $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 50 MB. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
-- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 chosen looks); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
+- **Railway Buckets:** `sola-photos` (`dev`, created 2026-12-21, test photos only) and `sola-photos-prod` (`production`, created empty 2026-12-27, region `iad`). Separate buckets with separate credentials; nothing is copied between them. $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 110 MB (20 students); delivering photos through the frontend costs about $0.05–0.15 of service egress. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
+- **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 looks, all of them analyzed); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
 - **Upgrades:** any plan upgrade needs explicit approval.
+
+### Before the trial ends (about 2027-01-19): decide with the user
+- **Two buckets vs. the Free plan's limit of 1 bucket.** `dev` and `production` each have one. Check whether Railway counts them per environment or per project. If the limit applies, the options are: retire the dev bucket, or approve a plan change. **The dev bucket and its photos are never deleted without the user's explicit approval**, even after the trial.
+- **Awake dev backend:** not possible on the Free plan (see "Cold starts after the trial").
+- **Remaining credit:** check the bill; alert the user below $2.
 
 ## AI budget (persistent, per environment)
 Every Claude call reserves its worst-case cost in the `ai_spend` table and is refused once `AI_TOTAL_BUDGET_USD` would be passed; afterwards it's settled to the real cost (or released if nothing was billed). It survives restarts and redeploys. The backend logs one line per call (`[ai] budget: outfits $0.0010, $0.1234 of $4.3500 used`), with no user data.
-- **One Anthropic balance, two ledgers.** `dev` and `production` each have their own database, so each has its own budget. Set them so they add up to no more than the balance, e.g. production $4.10 and dev $0.25, keeping $0.50 in reserve for verification.
-- **Hard limit at Anthropic as well (user's step, Console):** a separate workspace and API key per environment, each with a spend limit matching its budget, and automatic reload off. Anthropic then refuses calls past the limit even if SOLA's ledger were wrong; SOLA shows the same honest message.
+- **One Anthropic balance, two ledgers.** `dev` and `production` each have their own database, so each has its own budget. Set them so they add up to no more than the balance. Current split (user decision 2026-12-27, balance $3.47): production **$2.72**, dev **$0.25**, **$0.50 reserve** kept untouched. Production verification calls count against production's $2.72; using the reserve needs the user's approval.
+- **Anthropic workspace limits (monthly, reset on the 1st at 00:00 UTC):** `sola_prod` $2/month, `Sola-dev` $1/month. In December production can spend at most $2; the rest of its $2.72 is available from January. When Anthropic refuses a call for a spending limit (workspace limit, organization cap or empty balance), students see a calm "temporarily unavailable" message (the reason, `app-cap` or `provider-limit`, is only in the logs) and the daily slot is refunded; temporary rate limits stay "try again in a moment".
+- **Hard limit at Anthropic as well (user's step, Console):** a separate workspace and API key per environment, each with a spend limit matching its budget, and automatic reload off. Anthropic then refuses calls past the limit even if SOLA's ledger were wrong; SOLA shows the same calm "temporarily unavailable" message.
 - **Checking what's spent:** `select feature, model, count(*), sum(cost_microusd)/1e6 as usd from ai_spend where not test group by 1, 2;` (run as the owner role).
 - **Changing a budget** is a Railway variable change (`AI_TOTAL_BUDGET_USD`), approved by the user. Raising it doesn't buy credit; it only lets SOLA use more of the existing balance.
 
 ## Before production (known issues, not blocking the MVP)
+- **Owner migration credentials on the running service (accepted for the pilot, option A, user decision 2026-12-28).** Railway gives a service's variables to both the pre-deploy step and the running app; there is no "pre-deploy only" variable. So `DATABASE_URL_MIGRATIONS` (the `neondb_owner` role) is present when the backend process starts. `backend/src/db/runtime-guard.ts` deletes it from the process environment at startup, before any other module loads, and refuses to start unless `DATABASE_URL` is a different, restricted role (no superuser or admin rights, can't create objects, owns no tables), as `sola_app` is.
+  - **Residual risk:** the owner credentials still exist outside the running app. They're in the service's Railway variables, visible to anyone with access to the project. They're used by the pre-deploy migration step, so a compromised build dependency or migration script could read them. And they're in the process environment for the moment before the guard's first import runs. Whoever obtains them gets schema-owner access: create, alter or drop tables, and read pilot events. The running app never uses them.
+  - **Future improvement (option B):** remove `DATABASE_URL_MIGRATIONS` from Railway entirely. Run migrations from a trusted machine before each release (`DATABASE_URL_MIGRATIONS="$(neon connection-string …)" node --import tsx src/db/migrate-cli.ts`, as for the first production setup). Change the pre-deploy step to a read-only check that refuses to deploy if the database lacks a migration the code expects. Costs: a small code PR and one manual step per release.
 - ~~**Wardrobe item cap under concurrent uploads**~~ **fixed (2026-12-24):** `addItem` now counts and inserts inside one transaction under a per-student advisory lock (`pg_advisory_xact_lock`), so simultaneous uploads can't pass the 100-piece cap (DB test: 10 parallel inserts at a cap of 3 → exactly 3).
 - **Cold start after the trial:** see "Cold starts after the trial" below.
 

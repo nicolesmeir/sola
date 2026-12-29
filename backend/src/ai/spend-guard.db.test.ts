@@ -37,6 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("persistent AI budget (real Postgres, restri
     const budgetUsd = (976 + WORST - 1) / 1e6; // one real call fits, then the next worst case doesn't
     await guard(budgetUsd).run(PARAMS, async () => answer(4972, 957));
     const call = vi.fn();
+    await expect(guard(budgetUsd).run(PARAMS, call)).rejects.toMatchObject({ reason: "app-cap" });
     await expect(guard(budgetUsd).run(PARAMS, call)).rejects.toBeInstanceOf(AiBudgetExhausted);
     expect(call).not.toHaveBeenCalled();
     expect(await spentMicroUsd(db.app!, false)).toBe(976);

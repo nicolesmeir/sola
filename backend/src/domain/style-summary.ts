@@ -2,12 +2,27 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 /**
- * Inspiration: up to 15 looks in the gallery (user decision 2026-12-26). The student picks
- * 3–8 of them for the AI analysis, so each analysis stays as cheap as before.
+ * Inspiration: 3–8 looks, and every look is analyzed (user decision 2026-12-28; it replaces
+ * the 15-look gallery with a hand-picked 8, which confused students). The same limits apply
+ * in onboarding and My Style. Each analysis still sends at most 8 photos.
  */
 export const MIN_INSPIRATION_PHOTOS = 3;
-export const MAX_INSPIRATION_PHOTOS = 15;
-export const MAX_ANALYZED_PHOTOS = 8;
+export const MAX_INSPIRATION_PHOTOS = 8;
+
+/**
+ * The looks the AI analyzes: all of them. Only a student who uploaded more than 8 before the
+ * change (when 15 were allowed) chooses which 8 to use; nothing of hers is deleted. Her earlier
+ * choice is kept as the starting point, in gallery order and capped at 8.
+ */
+export function analyzedLooks(photos: readonly string[], chosen: readonly string[]): string[] {
+  if (photos.length <= MAX_INSPIRATION_PHOTOS) return [...photos];
+  return photos.filter((p) => chosen.includes(p)).slice(0, MAX_INSPIRATION_PHOTOS);
+}
+
+/** True for a student with more looks than the limit (uploaded before 2026-12-28). */
+export function mustChooseLooks(photos: readonly string[]): boolean {
+  return photos.length > MAX_INSPIRATION_PHOTOS;
+}
 
 /** Spending safeguard: Claude style analyses per student per UTC day (approved plan). */
 export const USER_DAILY_ANALYSES = 2;

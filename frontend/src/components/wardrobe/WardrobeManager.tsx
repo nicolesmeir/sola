@@ -19,14 +19,10 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
-const TAGGING_NOTE: Record<Exclude<Tagging, "tagged" | "off">, string> = {
-  limit: "SOLA has reached today's automatic tagging limit, so please choose the type yourself.",
-  unrecognized: "SOLA couldn't recognize a piece, so please choose its type.",
-  unavailable: "Automatic tagging didn't respond, so please choose the type yourself.",
-};
 
 /**
  * Onboarding step 3 (Stitch `digital_wardrobe_setup`) and My Wardrobe (Stitch
@@ -220,7 +216,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
                 aria-label={`Edit ${itemTitle(item)}`}
                 className="group relative aspect-[3/4] overflow-hidden rounded-xl bg-surface-container-low shadow-sm"
               >
-                {/* Private photo via a short-lived signed link: next/image would proxy it. */}
+                {/* Private photo from SOLA's own /photos route (session and owner checked); next/image would add another proxy. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={item.url} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                 <span className="absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-surface-bright/90 text-on-surface shadow-sm">

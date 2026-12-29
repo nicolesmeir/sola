@@ -19,7 +19,9 @@ async function errorOf(res: Response | null): Promise<string> {
   return typeof body?.error === "string" ? body.error : GENERIC;
 }
 
-export async function uploadInspiration(form: FormData): Promise<{ photo: InspirationPhoto; selected: boolean } | { error: string }> {
+export async function uploadInspiration(
+  form: FormData,
+): Promise<{ photo: InspirationPhoto; upToDate: boolean } | { error: string }> {
   const file = form.get("photo");
   if (!(file instanceof File) || file.size === 0) return { error: "Please choose a photo to upload." };
   if (file.size > MAX_ACTION_BYTES) return { error: "That photo is too large. Please use a smaller one." };
@@ -28,24 +30,31 @@ export async function uploadInspiration(form: FormData): Promise<{ photo: Inspir
   out.append("photo", file, "look.jpg");
   const res = await backendFetch("/api/inspiration", { method: "POST", body: out }).catch(() => null);
   if (!res?.ok) return { error: await errorOf(res) };
-  const { key, url, selected } = (await res.json()) as InspirationPhoto & { selected: boolean };
-  return { photo: { key, url }, selected };
+  const { key, url, upToDate } = (await res.json()) as InspirationPhoto & { upToDate: boolean };
+  return { photo: { key, url }, upToDate };
 }
 
-/** Choose which looks (up to 8) the AI analyzes. The backend checks they're all hers. */
-export async function chooseForAnalysis(keys: string[]): Promise<{ selected: string[]; upToDate: boolean } | { error: string }> {
-  if (!Array.isArray(keys) || keys.length > 15 || keys.some((k) => typeof k !== "string" || k.length > 200)) {
+type Analyzed = { analyzed: string[]; mustChoose: boolean; upToDate: boolean };
+
+/**
+ * Only for a student with more than 8 looks from before the 3–8 limit: which 8 the AI analyzes.
+ * The backend checks they're all hers, and refuses when she has 8 or fewer.
+ */
+export async function chooseForAnalysis(keys: string[]): Promise<Analyzed | { error: string }> {
+  if (!Array.isArray(keys) || keys.length > 8 || keys.some((k) => typeof k !== "string" || k.length > 200)) {
     return { error: "Choose up to 8 of your own looks for the analysis." };
   }
   const res = await backendFetch("/api/inspiration/selection", { method: "PUT", body: { keys } }).catch(() => null);
   if (!res?.ok) return { error: await errorOf(res) };
-  return (await res.json()) as { selected: string[]; upToDate: boolean };
+  return (await res.json()) as Analyzed;
 }
 
-export async function removeInspiration(key: string): Promise<{ ok: true } | { error: string }> {
+export async function removeInspiration(key: string): Promise<({ ok: true } & Analyzed) | { error: string }> {
   if (typeof key !== "string" || key.length > 200) return { error: "Photo not found" };
   const res = await backendFetch("/api/inspiration", { method: "DELETE", body: { key } }).catch(() => null);
-  return res?.ok ? { ok: true } : { error: await errorOf(res) };
+  if (!res?.ok) return { error: await errorOf(res) };
+  const { upToDate, analyzed, mustChoose } = (await res.json()) as Analyzed;
+  return { ok: true, upToDate, analyzed, mustChoose };
 }
 
 export type AnalyzeResult =
