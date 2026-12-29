@@ -371,7 +371,9 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       )}
 
       {/* Always on the page (empty when quiet) so the message is announced when it appears. */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
+      {/* On phones it sits above the back-to-top button (5rem up, 44px tall) and so clear of the
+          footer's Accessibility statement link and the bottom navigation; desktop is unchanged. */}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
         {toast && (
           <p key={toast.id} className="rounded-full bg-primary-container px-5 py-2.5 text-body-sm text-white shadow-lg">
             {toast.text}
