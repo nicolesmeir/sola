@@ -112,7 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       expect(((await res.json()) as Json).tagging).toBe("tagged");
     }
     const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
-    expect(view.items.map((i: Json) => i.category)).toEqual(["top", "bottom", "shoes", "dress", "outerwear"]);
+    expect(view.items.map((i: Json) => i.category)).toEqual(["top", "bottom", "shoes", "dress", "trench_coat"]);
     expect(view.items[0]).toMatchObject({ name: "Cream knit sweater", colors: ["cream"], aiTagged: true });
     expect(view.items[0].url).toMatch(/^\/photos\/wardrobe\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
     expect(view.missingForOutfits).toEqual([]);
@@ -179,10 +179,31 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
 
     // The database itself allows scarf and still allows every earlier type, but nothing made up.
     const { rows } = await db.owner.query("select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'clothing_items'::regclass and conname = 'clothing_items_category_check'");
-    for (const t of ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"]) expect(rows[0].def).toContain(`'${t}'`);
+    for (const t of ["top", "bottom", "dress", "outerwear", "trench_coat", "blazer", "jacket", "shoes", "bag", "accessory", "scarf"]) expect(rows[0].def).toContain(`'${t}'`);
     await expect(
       db.owner.query("update clothing_items set category = 'scarves' where user_id = $1", [id]),
     ).rejects.toThrow(/clothing_items_category_check/);
+  });
+
+  it("accepts the trench_coat, blazer and jacket types; outerwear stays outerwear; made-up types are refused", async () => {
+    const a = app();
+    const { cookie, id } = await student(a, "Layers");
+    const coat = ((await (await upload(a, cookie, SHADES[4])).json()) as Json).item; // fake tagger: camel trench coat
+    expect(coat).toMatchObject({ category: "trench_coat", name: "Camel trench coat" });
+    const piece = ((await (await upload(a, cookie)).json()) as Json).item;
+    for (const type of ["outerwear", "trench_coat", "blazer", "jacket"]) {
+      const res = await call(a, cookie, `/api/wardrobe/${piece.id}`, { method: "PATCH", body: { category: type } });
+      expect(res.status, type).toBe(200);
+      expect(((await res.json()) as Json).item.category).toBe(type);
+    }
+    const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+    expect(view.items.map((i: Json) => i.category).sort()).toEqual(["jacket", "trench_coat"]);
+    for (const bad of ["trench-coat", "trench coat", "Trench Coat", "trenchcoat", "Blazer", "blazers", "Jacket", "jackets", "coat"]) {
+      expect((await call(a, cookie, `/api/wardrobe/${piece.id}`, { method: "PATCH", body: { category: bad } })).status, bad).toBe(400);
+    }
+    for (const bad of ["trench", "coat", "blazers"]) {
+      await expect(db.owner.query("update clothing_items set category = $2 where user_id = $1", [id, bad]), bad).rejects.toThrow(/clothing_items_category_check/);
+    }
   });
 
   it("deleting a piece removes the photo too", async () => {

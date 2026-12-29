@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { WardrobeSkeleton } from "@/components/ui/Skeleton";
 import { Icon } from "@/components/ui/Icon";
+import { BackToTopButton } from "@/components/ui/BackToTopButton";
 import { WardrobeManager } from "@/components/wardrobe/WardrobeManager";
 import { backendFetch } from "@/lib/api/backend";
 import { requireProfile, STEP_PATH } from "@/lib/onboarding/guard";
@@ -31,7 +32,12 @@ async function Wardrobe() {
   }
   const res = await backendFetch("/api/wardrobe");
   if (!res.ok) throw new Error(`SOLA backend /api/wardrobe failed with ${res.status}`);
-  return <WardrobeManager initial={(await res.json()) as WardrobeView} mode="closet" />;
+  return (
+    <>
+      <WardrobeManager initial={(await res.json()) as WardrobeView} mode="closet" />
+      <BackToTopButton />
+    </>
+  );
 }
 
 export default function WardrobePage() {

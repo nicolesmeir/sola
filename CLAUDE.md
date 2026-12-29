@@ -48,7 +48,7 @@ Keep this flow fast and working end-to-end at all times — it's what the pilot 
 
 ## Data model (starting point)
 - **User** — id, email, auth info, created_at
-- **ClothingItem** — id, user_id, image_url, (processed/background-removed image_url), category (top, bottom, dress, outerwear, shoes, bag, accessory, scarf), color(s), optional tags (style, season, formality), ai_confidence, user_corrected (bool)
+- **ClothingItem** — id, user_id, image_url, (processed/background-removed image_url), category (top, bottom, dress, outerwear, trench_coat, blazer, jacket, shoes, bag, accessory, scarf), color(s), optional tags (style, season, formality), ai_confidence, user_corrected (bool)
 - **StyleProfile** — user_id, questionnaire answers, inspiration image URLs, AI-derived summary (styles, palettes, typical combinations)
 - **Outfit** — id, user_id, item_ids[], occasion, request text, explanation, collage_url, created_at, selected (bool)
 - **ChatMessage** — id, user_id, role, content, linked outfit_ids
