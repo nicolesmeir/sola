@@ -27,4 +27,13 @@ describe("answersSchema (backend)", () => {
   it("rejects extra keys instead of storing them", () => {
     expect(answersSchema.safeParse({ ...full, user_id: "someone-else" }).success).toBe(false);
   });
+
+  it("accepts several answers for multiple-choice questions", () => {
+    expect(answersSchema.safeParse({ ...full, aesthetic: ["quiet-luxury", "french-classic"] }).success).toBe(true);
+  });
+
+  it("accepts only one answer for single-choice questions", () => {
+    expect(answersSchema.safeParse({ ...full, silhouette: ["relaxed", "tailored"] }).success).toBe(false);
+    expect(answersSchema.safeParse({ ...full, silhouette: ["relaxed"] }).success).toBe(true);
+  });
 });
