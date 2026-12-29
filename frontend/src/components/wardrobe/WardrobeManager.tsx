@@ -50,6 +50,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
   const typed = items.filter((i) => i.category !== null).length;
   const hint = varietyHint(missingForOutfits(items.map((i) => i.category)));
   const shown = (filter === "all" ? items : items.filter((i) => i.category === filter)).filter((i) => matchesSearch(i, searchQuery));
+  const noMatches = items.length > 0 && shown.length === 0 && searchQuery.trim() !== "";
   const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length])), [items]);
 
   async function addFiles(list: FileList | File[]) {
@@ -60,6 +61,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
     setUploading(true);
     let failed: string | null = null;
     let untagged: Exclude<Tagging, "tagged" | "off"> | null = null;
+    let added = 0;
     for (const [i, file] of take.entries()) {
       setStatus(`Adding piece ${i + 1} of ${take.length}…`);
       const form = new FormData();
@@ -68,11 +70,17 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       if ("error" in res) failed = res.error;
       else {
         setItems((p) => [...p, res.item]);
+        added++;
         if (res.tagging !== "tagged" && res.tagging !== "off") untagged = res.tagging;
       }
     }
     setUploading(false);
     setStatus(null);
+    // New pieces must be visible: clear the search and show All, but only if something was added.
+    if (added) {
+      setSearchQuery("");
+      setFilter("all");
+    }
     if (untagged) setNote(TAGGING_NOTE[untagged]);
     if (failed) setError(failed);
     else if (skipped) setError(`Only ${max} pieces fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.`);
@@ -218,7 +226,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by name, type, or color..."
             autoComplete="off"
-            className="w-full rounded-full border border-outline-variant bg-surface-container-lowest py-2.5 pr-11 pl-11 text-body-md outline-none focus:border-blush-deep [&::-webkit-search-cancel-button]:appearance-none"
+            className="w-full rounded-full border border-outline-variant bg-surface-container-lowest py-2.5 pr-11 pl-11 text-[16px] outline-none focus:border-blush-deep md:text-body-md [&::-webkit-search-cancel-button]:appearance-none"
           />
           {searchQuery && (
             <button
@@ -256,22 +264,23 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
         </div>
       )}
 
-      {/* Always on the page (empty when there are results) so "no matches" is announced. */}
-      <div role="status" className="text-center">
-        {items.length > 0 && shown.length === 0 && searchQuery.trim() && (
-          <div className="mt-space-md rounded-xl bg-surface-container-low px-6 py-10">
-            <p className="text-body-md text-on-surface-variant">No pieces match your search.</p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                searchRef.current?.focus();
-              }}
-              className="label-caps mt-4 inline-flex h-11 items-center rounded-full border border-outline-variant px-5 hover:bg-surface-container"
-            >
-              Clear search
-            </button>
-          </div>
+      {/* The live region is always on the page (empty when there are results) so "no matches" is
+          announced; only the message is inside it, the Clear search button sits just outside. */}
+      <div className={noMatches ? "mt-space-md rounded-xl bg-surface-container-low px-6 py-10 text-center" : undefined}>
+        <p role="status" className="text-center text-body-md text-on-surface-variant">
+          {noMatches ? "No pieces match your search." : ""}
+        </p>
+        {noMatches && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              searchRef.current?.focus();
+            }}
+            className="label-caps mt-4 inline-flex h-11 items-center rounded-full border border-outline-variant px-5 hover:bg-surface-container"
+          >
+            Clear search
+          </button>
         )}
       </div>
 

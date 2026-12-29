@@ -97,8 +97,12 @@ test("My Wardrobe search: nothing matching shows a polite message with a way bac
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 
+  // Only the message is announced: its Clear search button sits just outside the live region.
+  await expect(page.getByRole("status").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "No pieces match your search." })).toHaveText("No pieces match your search.");
+
   // The message's own button clears the search too.
-  await page.getByRole("status").getByRole("button", { name: "Clear search" }).click();
+  await page.getByText("Clear search", { exact: true }).click();
   await expect(cards(page)).toHaveCount(4);
   await expect(noMatch(page)).toHaveCount(0);
   await expect(search(page)).toHaveValue("");
@@ -109,4 +113,52 @@ test("My Wardrobe search: nothing matching shows a polite message with a way bac
   await expect(noMatch(page)).toBeVisible();
   await clearX(page).click();
   expect(await names(page)).toEqual(["Charcoal wide-leg trousers"]);
+});
+
+const photo = async (background: string) => ({
+  name: "new.jpg",
+  mimeType: "image/jpeg",
+  buffer: await sharp({ create: { width: 900, height: 1200, channels: 3, background } }).jpeg().toBuffer(),
+});
+const typeFilter = (page: Page, name: RegExp) => page.getByRole("group", { name: "Filter by type" }).getByRole("button", { name });
+
+test("My Wardrobe search: words match from their start, plural types work", async ({ page }) => {
+  await withFourPieces(page);
+  await search(page).fill("loa");
+  expect(await names(page)).toEqual(["Black loafers"]);
+  await search(page).fill("oafers"); // inside a word, not its start
+  await expect(noMatch(page)).toBeVisible();
+  await search(page).fill("dresses");
+  expect(await names(page)).toEqual(["Champagne slip dress"]);
+  await search(page).fill("tops");
+  expect(await names(page)).toEqual(["Cream knit sweater"]);
+});
+
+test("My Wardrobe search: a new upload clears the search and the type filter so it's visible; a failed one doesn't", async ({ page }) => {
+  await withFourPieces(page);
+  const files = page.locator("#wardrobe-files");
+
+  // A failed upload (not a real photo, so SOLA refuses it): the search and the filter stay.
+  await typeFilter(page, /^Shoes/).click();
+  await search(page).fill("loafers");
+  await files.setInputFiles({ name: "broken.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") });
+  await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 30_000 });
+  await expect(search(page)).toHaveValue("loafers");
+  await expect(typeFilter(page, /^Shoes/)).toHaveAttribute("aria-pressed", "true");
+  expect(await names(page)).toEqual(["Black loafers"]);
+
+  // A successful upload (the fake AI tags a brown tote, which matches neither): back to All, search cleared.
+  await files.setInputFiles(await photo("#6b4a33"));
+  await expect(search(page)).toHaveValue("", { timeout: 60_000 });
+  await expect(typeFilter(page, /^All/)).toHaveAttribute("aria-pressed", "true");
+  await expect(cards(page)).toHaveCount(5);
+  await expect(page.getByRole("button", { name: "Edit Brown leather tote" })).toBeVisible();
+});
+
+test("My Wardrobe search: the box uses 16 px text on phones (no iPhone zoom) and 15 px from tablets up", async ({ page, isMobile }) => {
+  await withFourPieces(page);
+  const size = await search(page).evaluate((el) => getComputedStyle(el).fontSize);
+  const width = page.viewportSize()!.width;
+  expect(size).toBe(width < 768 ? "16px" : "15px");
+  if (isMobile) expect(size).toBe("16px");
 });
