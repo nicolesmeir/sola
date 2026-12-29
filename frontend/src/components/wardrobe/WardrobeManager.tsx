@@ -391,6 +391,12 @@ function EditDialog({
             value={name}
             maxLength={60}
             onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter saves, like the Save button (not mid-word in an IME, not while a save is running).
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || busy) return;
+              e.preventDefault();
+              void save();
+            }}
             placeholder="e.g. Cream ribbed sweater"
             className="mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md outline-none focus:border-blush-deep"
           />
