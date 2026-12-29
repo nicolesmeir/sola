@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 
 /**
@@ -208,6 +208,65 @@ test("My Wardrobe: Save shows Saving… and waits; a double-click sends one requ
   await page.reload();
   await expect(page.getByText("Ivory knit sweater")).toBeVisible();
   expect(saves).toBe(3);
+});
+
+test("My Wardrobe: a save that never answers ends in a message after 20 s, and the dialog can be closed again", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  // A controllable clock (it keeps ticking normally until we jump ahead), installed before My Wardrobe loads.
+  await page.clock.install();
+  await page.goto("/wardrobe");
+
+  // The dialog's save (a Server Action POST) is held and never answered, until the "network" drops it.
+  const held: Route[] = [];
+  let hang = true;
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"] || !hang) return route.fallback();
+    held.push(route);
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const save = dialog.getByRole("button", { name: /^(Save|Saving…)$/ });
+  const close = dialog.getByRole("button", { name: "Close" });
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+
+  // Locked only while the request is in flight…
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.clock.fastForward(19_000);
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  expect(held).toHaveLength(1);
+
+  // …and after 20 s without an answer she gets a message, and everything works again.
+  await page.clock.fastForward(1_000);
+  await expect(dialog.getByRole("alert")).toHaveText("We couldn't save this piece. Please try again.");
+  await expect(save).toHaveText("Save");
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(close).toBeEnabled();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Soft knit sweater"); // her edit is kept
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit Cream knit sweater" })).toBeVisible(); // nothing was saved
+
+  // The stuck request finally fails (as a dropped connection does), and the same save then goes through.
+  hang = false;
+  for (const route of held) await route.abort("connectionreset");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  expect(held).toHaveLength(1);
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {

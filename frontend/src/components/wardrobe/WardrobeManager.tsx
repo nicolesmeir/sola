@@ -19,6 +19,7 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { withTimeout } from "@/lib/wardrobe/request-timeout";
 import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
@@ -324,7 +325,10 @@ function EditDialog({
     setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
   }
 
-  /** Runs one request at a time; always lets her try again, even if the request throws. */
+  /**
+   * Runs one request at a time; always lets her try again, even if the request throws or never
+   * answers (withTimeout gives up after 20 s), so Close and Esc are never locked for good.
+   */
   async function once(kind: "save" | "delete", run: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -345,7 +349,7 @@ function EditDialog({
     if (!category) return setError("Please choose a type.");
     if (!colors.length) return setError("Please choose at least one color.");
     await once("save", async () => {
-      const res = await updatePiece(item.id, { category, colors, name: name.trim() });
+      const res = await withTimeout(updatePiece(item.id, { category, colors, name: name.trim() }));
       if ("error" in res) setError(res.error);
       else onSaved(res.item);
     });
@@ -355,7 +359,7 @@ function EditDialog({
     if (inFlight.current) return;
     if (!confirmDelete) return setConfirmDelete(true);
     await once("delete", async () => {
-      const res = await deletePiece(item.id);
+      const res = await withTimeout(deletePiece(item.id));
       if ("error" in res) setError(res.error);
       else onDeleted(item.id);
     });
