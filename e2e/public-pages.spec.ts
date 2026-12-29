@@ -48,6 +48,43 @@ test.describe("site chrome", () => {
     await expect(page).toHaveTitle("Accessibility statement — SOLA");
   });
 
+  test("footer links to the privacy page", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Privacy", exact: true }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page).toHaveTitle("Privacy — SOLA");
+    await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "solaoutfits@gmail.com" })).toHaveAttribute("href", "mailto:solaoutfits@gmail.com");
+  });
+
+  test("the privacy page matches how SOLA works today, on desktop and phones", async ({ page }, testInfo) => {
+    await page.goto("/privacy");
+    const main = page.locator("main");
+    for (const heading of ["In short", "What we keep", "Your photos", "Services that process your data", "Cookies", "Getting a copy or deleting your data"]) {
+      await expect(main.getByRole("heading", { name: heading })).toBeVisible();
+    }
+    // Photos go through SOLA's own address (#55), not expiring storage links.
+    await expect(main).toContainText("only through SOLA’s own address, and only while you are signed in");
+    await expect(main).not.toContainText("10 minutes");
+    // An earlier analysis isn't undone by deleting a photo; reanalysis replaces it.
+    await expect(main).toContainText("doesn’t undo a style analysis that was already made with it");
+    await expect(main).toContainText("Reanalyze my style");
+    // No promises about other services' retention, and no self-service deletion yet.
+    await expect(main).toContainText("handled under their own policies");
+    await expect(main).not.toContainText("not used to train");
+    // No answer deadline until the team agrees one (Nicole, 29 Dec).
+    await expect(main).not.toContainText(/within \d+ days/);
+    await expect(main).toContainText("The whole SOLA team reads this inbox and handles your request.");
+    await expect(main).not.toContainText(/delete my account|Account page/i);
+    await expect(main.getByRole("link", { name: /its own privacy policy/ })).toHaveAttribute("href", "https://www.anthropic.com/legal/privacy");
+    // The feedback survey runs on Google Forms.
+    await expect(main).toContainText("Google Forms runs our optional feedback survey");
+    // Nothing wider than the screen (phones included).
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Full-page screenshots for review (uploaded by CI as "page-screenshots").
+    await page.screenshot({ path: `e2e-screenshots/privacy-${testInfo.project.name}.png`, fullPage: true });
+  });
+
   test("skip link moves focus to the main content", async ({ page, isMobile }) => {
     test.skip(isMobile, "keyboard navigation is a desktop concern");
     await page.goto("/login");
