@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/api/backend";
 import { SESSION_EXPIRED_PATH, STEP_PATH } from "@/lib/onboarding/guard";
 import type { WardrobeItem } from "@/lib/wardrobe/options";
+import type { Tagging } from "@/lib/wardrobe/tagging";
 
 /**
  * Wardrobe (onboarding step 3 and My Wardrobe), review (step 4), and skipping the style
@@ -21,7 +22,7 @@ async function errorOf(res: Response | null): Promise<string> {
   return typeof body?.error === "string" ? body.error : GENERIC;
 }
 
-export type Tagging = "tagged" | "off" | "limit" | "unrecognized" | "unavailable";
+export type { Tagging };
 
 export async function uploadPiece(form: FormData): Promise<{ item: WardrobeItem; tagging: Tagging } | { error: string }> {
   const file = form.get("photo");
