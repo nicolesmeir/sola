@@ -83,6 +83,13 @@ export function AuthCard({ mode, action }: Props) {
           icon="lock"
           placeholder={isSignup ? "At least 8 characters" : "••••••••"}
         />
+        {!isSignup && (
+          <p className="-mt-2 text-right text-body-sm">
+            <Link href="/forgot-password" className="text-on-surface-variant underline underline-offset-[3px] hover:text-on-surface">
+              Forgot your password?
+            </Link>
+          </p>
+        )}
 
         {state?.error && (
           <p role="alert" className="rounded-lg bg-error-container/60 px-4 py-3 text-body-sm text-on-error-container">

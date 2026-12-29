@@ -65,4 +65,6 @@ Deployment (Railway, `production` ← `main`, `dev` ← `dev`): see [docs/DEPLOY
 
 Pilot survey (questions, how to calculate the targets, limitations): see [docs/PILOT_SURVEY.md](docs/PILOT_SURVEY.md).
 
+Forgotten passwords (how the team resets one): see [docs/PASSWORD_RESET.md](docs/PASSWORD_RESET.md).
+
 Never commit real API keys. They belong in `frontend/.env.local` and `backend/.env`, which git ignores.

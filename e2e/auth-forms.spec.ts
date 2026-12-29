@@ -83,6 +83,29 @@ test.describe("log in form", () => {
     await expect(page.getByLabel("Password")).toHaveValue("");
   });
 
+  test("forgot password: explains how to get a temporary password from the team", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("link", { name: "Forgot your password?" }).click();
+    await expect(page).toHaveURL(/\/forgot-password$/);
+    await expect(page).toHaveTitle("Forgot your password? — SOLA");
+    await expect(page.getByRole("heading", { level: 1, name: "Forgot your password?" })).toBeVisible();
+    await expect(page.getByText("from the email address you signed up with")).toBeVisible();
+    await expect(page.getByText("within 7 days at the latest")).toBeVisible();
+
+    const email = page.getByRole("link", { name: "Email the SOLA team" });
+    const href = (await email.getAttribute("href"))!;
+    expect(href.startsWith("mailto:solaoutfits@gmail.com?")).toBe(true);
+    expect(new URLSearchParams(href.split("?")[1]).get("subject")).toBe("Reset my SOLA password");
+
+    await page.getByRole("link", { name: "Back to log in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("sign up has no forgot-password link", async ({ page }) => {
+    await page.goto("/signup");
+    await expect(page.getByRole("link", { name: "Forgot your password?" })).toHaveCount(0);
+  });
+
   test("account switcher moves between log in and sign up", async ({ page }) => {
     await page.goto("/login");
     const nav = page.getByRole("navigation", { name: "Account" });

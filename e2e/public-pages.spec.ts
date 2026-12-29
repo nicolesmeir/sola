@@ -58,7 +58,7 @@ test.describe("site chrome", () => {
     await expect(page.locator("main#main")).toBeFocused();
   });
 
-  for (const path of ["/", "/login", "/signup", "/accessibility"]) {
+  for (const path of ["/", "/login", "/signup", "/forgot-password", "/accessibility"]) {
     test(`${path} fits the screen without sideways scrolling`, async ({ page }) => {
       await page.goto(path);
       const overflow = await page.evaluate(
@@ -71,7 +71,7 @@ test.describe("site chrome", () => {
 
 test.describe("design", () => {
   // Guards against an unstyled page (e.g. CSS blocked by a header or a failed asset).
-  for (const path of ["/", "/login", "/signup"]) {
+  for (const path of ["/", "/login", "/signup", "/forgot-password"]) {
     test(`${path} loads the Quiet Atelier styles`, async ({ page }) => {
       await page.goto(path);
       const style = await page.evaluate(() => ({

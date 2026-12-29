@@ -77,6 +77,7 @@ npm workspaces monorepo (lecturer requirement: separate frontend and backend):
 ## Auth and the frontend↔backend boundary
 - **The browser never calls the backend.** Server Components and Server Actions call it through `frontend/src/lib/api/backend.ts`, which forwards only SOLA's session cookie (`sola.session_token`, `__Secure-` over HTTPS), the request Origin, and the visitor IP (`x-sola-client-ip`, one address). Auth cookies from the backend are relayed with `relayAuthCookies`. The backend has no public domain on Railway.
 - Better Auth (`backend/src/auth.ts`): email + password, **no email verification** (pilot decision), 7-day sessions refreshed daily, HttpOnly + SameSite=Lax cookies, DB-backed rate limits (sign-in/sign-up 5/min per IP), and server-side sign-up validation with the same copy as the form.
+- **Forgot password (pilot):** no email is sent. `/forgot-password` asks the student to email the team inbox from her account's address; a team member runs `npm run db:reset-password -w backend -- <email>` (`reset-password` inside the Railway service for production), which sets a printed one-off temporary password and ends her sessions, and replies to that address. Runbook: `docs/PASSWORD_RESET.md`.
 - Every non-GET backend request (auth included) must carry the frontend's exact Origin (`BETTER_AUTH_URL`). Every `/api/*` app route requires a session, and the user id **always** comes from the session.
 - Onboarding moves forward only through step-specific endpoints (e.g. `POST /api/onboarding/style` saves answers and advances). There is deliberately no generic "advance" endpoint.
 - Auth cookies are set and **deleted** only through `authCookieAttributes`/`authCookieDeletion` (`lib/auth/cookies.ts`). Never `cookies().delete()`: it sends no `Secure`, and browsers silently keep `__Secure-` cookies.
@@ -130,6 +131,7 @@ Run from the repo root. Each script runs in both workspaces.
 - `npm run build`: production build of both workspaces
 - Add a dependency: `npm install <pkg> -w frontend` (or `-w backend`)
 - `npm run db:migrate -w backend`: apply pending migrations to the database in `backend/.env` (the Neon `dev` branch). `npm run migrate -w backend` runs the built version (Railway pre-deploy)
+- `npm run db:reset-password -w backend -- <email>`: give one student a temporary password and sign her out everywhere (Neon `dev` via `backend/.env`; see `docs/PASSWORD_RESET.md`)
 - `npm run db:create-app-role -w backend`: create `sola_app` (or rotate its password), apply grants, and write its pooled `DATABASE_URL` to `backend/.env`
 - `npm run test:db -w backend`: database tests against `TEST_DATABASE_URL` (CI runs them on a Postgres 18 service). Locally: `npm run test:db:neon -w backend` creates a temporary Neon branch from `dev`, runs them, and deletes it
 

@@ -3,7 +3,7 @@ import { claimWarmUp, warmBackend } from "@/lib/api/warm";
 import { SESSION_COOKIE_NAMES } from "@/lib/auth/cookies";
 
 const APP_PREFIXES = ["/stylist", "/wardrobe", "/style", "/onboarding"];
-const AUTH_PAGES = ["/", "/login", "/signup"];
+const AUTH_PAGES = ["/", "/login", "/signup", "/forgot-password"];
 
 /**
  * Optimistic auth redirects based on whether a session cookie is present. The real
