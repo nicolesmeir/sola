@@ -203,6 +203,72 @@ test("My Wardrobe: Delete piece asks first; Cancel keeps the piece, Delete remov
   await expect(page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" })).toBeVisible();
 });
 
+test("My Wardrobe: the Delete question goes through the one-at-a-time guard: one request, locked while deleting, bounded at 20 s; Piece deleted only after it succeeds", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  // A controllable clock (it keeps ticking normally until we jump ahead), installed before My Wardrobe loads.
+  await page.clock.install();
+  await page.goto("/wardrobe");
+
+  // The dialog's delete (a Server Action POST) is held and never answered, until the "network" drops it.
+  const held: Route[] = [];
+  let hang = true;
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"] || !hang) return route.fallback();
+    held.push(route);
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const question = dialog.getByRole("group", { name: "Delete this piece?" });
+  const confirm = question.getByRole("button", { name: /^(Delete|Deleting…)$/ });
+  const deleted = page.getByRole("status").filter({ hasText: "Piece deleted" });
+
+  // Cancel never deletes and never says "Piece deleted".
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  expect(held).toHaveLength(0);
+  await expect(deleted).toHaveCount(0);
+
+  // Two taps on Delete in the same instant send one request; everything waits while it runs.
+  await dialog.getByRole("button", { name: "Delete piece" }).click();
+  await confirm.evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(confirm).toHaveAccessibleName("Deleting…");
+  await expect(confirm).toBeDisabled();
+  await expect(confirm).toHaveAttribute("aria-busy", "true");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.clock.fastForward(19_000);
+  await expect(confirm).toHaveAccessibleName("Deleting…");
+  expect(held).toHaveLength(1);
+
+  // After 20 s without an answer: a message, and the dialog works again. Nothing was deleted.
+  await page.clock.fastForward(1_000);
+  await expect(dialog.getByRole("alert")).toHaveText("We couldn't delete this piece. Please try again.");
+  await expect(confirm).toHaveAccessibleName("Delete");
+  await expect(confirm).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
+  await expect(deleted).toHaveCount(0);
+
+  // The stuck request finally fails (as a dropped connection does); Delete again goes through.
+  hang = false;
+  for (const route of held) await route.abort("connectionreset");
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(deleted).toBeVisible();
+  await expect(cards(page)).toHaveCount(0);
+  expect(held).toHaveLength(1);
+});
+
 test("My Wardrobe: Save shows Saving… and waits; a double-click sends one request; a failed save can be retried", async ({ page }) => {
   await toWardrobeStep(page);
   await files(page).setInputFiles(await pieces(1));
