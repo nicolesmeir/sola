@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { SURVEY_URL } from "@/lib/feedback/survey";
 import { Icon } from "@/components/ui/Icon";
 
 /** Avatar button (top right, as in Stitch) opening a small account menu with Log out. */
@@ -60,6 +61,16 @@ export function AccountMenu({ initial, name }: { initial: string | null; name: s
             withIcon
             className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-body-sm text-on-surface hover:bg-blush-wash"
           />
+          <a
+            href={SURVEY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-body-sm text-on-surface hover:bg-blush-wash"
+          >
+            <Icon name="rate_review" size={18} /> Give feedback
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </div>
       )}
     </div>
