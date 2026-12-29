@@ -112,6 +112,20 @@ describe("fake stylist (tests only)", () => {
   });
 });
 
+describe("fake stylist: the new layers on a cold, rainy day (tests only)", () => {
+  const as = (category: "trench_coat" | "jacket" | "blazer") => ctx().items.map((i) => (i.id === "c1" ? { ...i, category } : i));
+
+  it.each(["trench_coat", "jacket"] as const)("a %s is her warm layer, and nothing is missing", async (category) => {
+    const rainy = await createFakeStylist().style("one outfit for tomorrow", ctx({ items: as(category) }));
+    expect(rainy).toMatchObject({ kind: "answer", answer: { outfits: [{ item_ids: ["t1", "b1", "s1", "c1"] }], missing: [] } });
+  });
+
+  it("a blazer alone isn't a warm layer: she's asked for outerwear, and the look is still complete without it", async () => {
+    const rainy = await createFakeStylist().style("one outfit for tomorrow", ctx({ items: as("blazer") }));
+    expect(rainy).toMatchObject({ kind: "answer", answer: { outfits: [{ item_ids: ["t1", "b1", "s1"] }], missing: ["outerwear"] } });
+  });
+});
+
 describe("get_style_profile (My Style edits reach the stylist)", () => {
   const summary = { aesthetic: "Quiet Luxury", palette: [], key_formulas: [], summary: "x" };
   const read = async (style: StylistContext["style"]) => JSON.parse(await createToolExecutor(ctx({ style })).run("get_style_profile", {}));
