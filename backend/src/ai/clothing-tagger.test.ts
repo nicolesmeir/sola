@@ -91,8 +91,8 @@ describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)",
     expect(cleanTags({ is_clothing: true, category: "accessory", colors: ["silver"], name: "Silver hoop earrings" }).category).toBe("accessory");
   });
 
-  it("tells the model to use accessory for these pieces (prompt v4)", () => {
-    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v4");
+  it("tells the model to use accessory for these pieces (prompt v5)", () => {
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v5");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("Use accessory for watches, bracelets, rings, necklaces and chains");
     expect(CLOTHING_TAGGING_SYSTEM).toMatch(/hats, caps and beanies/);
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);
@@ -157,7 +157,7 @@ describe("trench coats, blazers and jackets", () => {
     expect(await tagAs("jacket", "Khaki bomber")).toMatchObject({ tags: { category: "jacket" } });
   });
 
-  it("tells the model about all three types, in the approved order (prompt v4)", () => {
+  it("tells the model about all three types, in the approved order (kept in prompt v5)", () => {
     expect(CLOTHING_TAGGING_SYSTEM).toContain("outerwear, trench_coat, blazer, jacket, shoes");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("A trench coat is trench_coat, a blazer is blazer, a jacket is jacket, and any other coat is outerwear.");
     expect(CLOTHING_TAGGING_SYSTEM).not.toContain("a blazer, coat or jacket is outerwear");

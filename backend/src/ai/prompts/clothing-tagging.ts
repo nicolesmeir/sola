@@ -4,7 +4,7 @@
  */
 import { CATEGORIES, COLORS } from "../../domain/wardrobe.js";
 
-export const TAGGING_PROMPT_VERSION = "clothing-tagging-v4";
+export const TAGGING_PROMPT_VERSION = "clothing-tagging-v5";
 
 export const CLOTHING_TAGGING_SYSTEM = `You tag photos of single clothing items for SOLA, a wardrobe app for university students.
 

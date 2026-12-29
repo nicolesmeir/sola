@@ -18,10 +18,12 @@ function taggerReplying(answer: unknown) {
 }
 
 describe("AI tagging with the split greys", () => {
-  it("offers the model light-grey and dark-grey, never plain grey (prompt v4: after dev's scarf prompt v3)", () => {
-    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v4");
+  it("offers the model light-grey and dark-grey, never plain grey (prompt v5: after dev's outerwear prompt v4)", () => {
+    expect(TAGGING_PROMPT_VERSION).toBe("clothing-tagging-v5");
     expect(CLOTHING_TAGGING_SYSTEM).toContain("brown, light-grey, dark-grey, navy");
-    expect(CLOTHING_TAGGING_SYSTEM).toContain("Use scarf for scarves, shawls, pashminas, snoods and wraps."); // dev's v3 rules kept
+    // dev's earlier rules are kept: scarf (v3) and trench coat, blazer and jacket (v4).
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("Use scarf for scarves, shawls, pashminas, snoods and wraps.");
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("A trench coat is trench_coat, a blazer is blazer, a jacket is jacket, and any other coat is outerwear.");
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/[ ,(]grey\b/); // a plain "grey", not light-/dark-grey
   });
 
