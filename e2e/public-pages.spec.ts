@@ -142,6 +142,7 @@ test.describe("add to home screen", () => {
     expect(res.ok()).toBe(true);
     const manifest = await res.json();
     expect(manifest).toMatchObject({ short_name: "SOLA", start_url: "/stylist", display: "standalone" });
+    expect(manifest.categories).toEqual(["lifestyle"]); // no "shopping" (#84)
     for (const icon of manifest.icons as { src: string }[]) {
       const img = await request.get(icon.src);
       expect(img.ok(), icon.src).toBe(true);

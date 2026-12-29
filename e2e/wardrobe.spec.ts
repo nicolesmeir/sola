@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 import { canUseTestDb, clearPieceType } from "./helpers/db";
 
@@ -146,6 +146,130 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await expect(page.getByRole("button", { name: "Scarf (1)" })).toHaveAttribute("aria-pressed", "true");
   await expect(cards(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Edit Cream wool scarf" })).toBeVisible();
+});
+
+test("My Wardrobe: Save shows Saving… and waits; a double-click sends one request; a failed save can be retried", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+
+  // The dialog's save goes out as a Server Action (a POST with a Next-Action header): hold it, count it, or fail it.
+  let saves = 0;
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let mode: "hold" | "fail" | "pass" = "hold";
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+    saves++;
+    if (mode === "fail") return route.abort("connectionreset");
+    if (mode === "hold") await held;
+    return route.continue();
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const save = dialog.getByRole("button", { name: /^(Save|Saving…)$/ });
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+
+  // Two clicks in the same instant, before React can redraw the button as disabled.
+  await save.evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(save).toHaveText("Saving…");
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByRole("button", { name: "Delete piece" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape"); // waits too
+  await expect(dialog).toBeVisible();
+  await save.click({ force: true }); // a third try while it's saving
+  await page.waitForTimeout(300);
+  expect(saves).toBe(1);
+
+  release();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  expect(saves).toBe(1);
+
+  // A save that fails (connection dropped): a message, and Save is ready to try again.
+  mode = "fail";
+  await page.getByRole("button", { name: "Edit Soft knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Ivory knit sweater");
+  await save.click();
+  await expect(dialog.getByText("We couldn't save this piece. Please try again.")).toBeVisible();
+  await expect(save).toHaveText("Save");
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
+
+  mode = "pass";
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Ivory knit sweater")).toBeVisible();
+  expect(saves).toBe(3);
+});
+
+test("My Wardrobe: a save that never answers ends in a message after 20 s, and the dialog can be closed again", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  // A controllable clock (it keeps ticking normally until we jump ahead), installed before My Wardrobe loads.
+  await page.clock.install();
+  await page.goto("/wardrobe");
+
+  // The dialog's save (a Server Action POST) is held and never answered, until the "network" drops it.
+  const held: Route[] = [];
+  let hang = true;
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"] || !hang) return route.fallback();
+    held.push(route);
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const save = dialog.getByRole("button", { name: /^(Save|Saving…)$/ });
+  const close = dialog.getByRole("button", { name: "Close" });
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+
+  // Locked only while the request is in flight…
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.clock.fastForward(19_000);
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  expect(held).toHaveLength(1);
+
+  // …and after 20 s without an answer she gets a message, and everything works again.
+  await page.clock.fastForward(1_000);
+  await expect(dialog.getByRole("alert")).toHaveText("We couldn't save this piece. Please try again.");
+  await expect(save).toHaveText("Save");
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(close).toBeEnabled();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Soft knit sweater"); // her edit is kept
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit Cream knit sweater" })).toBeVisible(); // nothing was saved
+
+  // The stuck request finally fails (as a dropped connection does), and the same save then goes through.
+  hang = false;
+  for (const route of held) await route.abort("connectionreset");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  expect(held).toHaveLength(1);
 });
 
 test("My Wardrobe: Trench Coat, Blazer and Jacket come right after Outerwear, in the pills, the type menu and the filters", async ({ page }) => {
