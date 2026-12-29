@@ -15,6 +15,23 @@ What the page promises, and what this runbook does:
 - **Tracking:** if you keep a list of requests, write only the date and the type ("copy" or "deletion"), never her name, email or id.
 - **Credentials** (bucket keys, database passwords) are never printed, copied or saved. The steps below use them only inside Railway and Neon.
 
+## Before the first request (one-time setup)
+
+Each team member who may handle a request needs all of this **before** a request comes in. Otherwise the work stalls halfway.
+
+- **Neon:** access to the project `sola` in the Neon console, so you can use the **SQL Editor** on the `production` branch. Nothing to copy: the SQL Editor runs as the owner role, and you never see or paste a database password.
+- **Railway:**
+  - be a member of the project `sola`, with access to the **production** environment;
+  - install the Railway CLI, then run `railway login` and `railway link` (choose the project `sola`).
+- **An SSH key registered with Railway:** `railway ssh` only works once you've done this.
+  1. Run `ssh-keygen -t ed25519` (once per computer).
+  2. Register the key with `railway ssh keys`.
+  3. Test it with `railway ssh --service backend --environment dev`, then `exit`.
+- **The team inbox** `solaoutfits@gmail.com`, where requests arrive and where you reply.
+- **A second team member** with the same Neon access, to check the user id before anything is deleted.
+
+No bucket keys or database passwords are needed on your computer. The photo script reads them inside Railway.
+
 ## 1. Identity check
 
 1. Act only on a request that came **from the email address of the account**.
@@ -37,7 +54,7 @@ What the page promises, and what this runbook does:
 
 ## 2. Find the account
 
-In the SQL Editor (production branch), replace the email:
+In the SQL Editor (production branch), replace the email. In every query below, replace **every** `USER_ID` with her id (use the editor's find-and-replace).
 
 ```sql
 select id, name, email, "createdAt"
@@ -52,7 +69,7 @@ where email = lower('student@example.com');
 
 ### Database (read-only)
 
-Run this in the SQL Editor (production branch), with her id in place of `USER_ID` (two places):
+Run this in the SQL Editor (production branch). Replace **every** `USER_ID` with her id: there are 8 in this query. If one is missed, the query fails with an error and changes nothing, so check the count before running it.
 
 ```sql
 begin transaction read only;
@@ -123,13 +140,25 @@ JS
 
 ## 4. Deletion
 
-Do these steps in order. The photo keys are needed before the database rows go.
+Do these steps in order. She's signed out first, so she can't add anything while you work, and the photo keys are listed before the database rows go.
 
 ### (a) Find the account and double-check it
 
 Run step 2. Then a **second team member** checks it, without seeing the student's data. She opens the SQL Editor herself and confirms that the same email gives the same `id`. Both of you confirm the branch selector says **production**.
 
-### (b) List her photos: database and bucket
+### (b) Sign her out everywhere
+
+In the SQL Editor (production branch):
+
+```sql
+delete from session where "userId" = 'USER_ID';
+```
+
+- SOLA checks the session in the database on every request (there's no session cache). From the next request on, she's signed out on every device and can't upload or change anything.
+- **Wait about a minute** before (c), so that an upload that was already running when you signed her out can finish. Its photo is then included in (c).
+- She could still log in again with her password during the next steps. The checks in (f) catch that.
+
+### (c) List her photos: database and bucket
 
 In the SQL Editor:
 
@@ -141,11 +170,11 @@ select unnest(inspiration_paths) from style_profiles where user_id = 'USER_ID';
 
 In the backend shell, run the script from step 3 with `ACTION=list`. It lists **everything** under `wardrobe/<id>/` and `inspiration/<id>/`. That includes photos the database no longer points to: replaced or deleted looks, and uploads that never finished. Every key from the SQL query should be in that list. The bucket list may have more; those are deleted too.
 
-### (c) Delete the photos
+### (d) Delete the photos
 
 Run the same script with `ACTION=delete`. It prints how many photos it deleted. If it reports errors, stop and run it again. Don't delete the database rows while photos are left.
 
-### (d) Delete the account
+### (e) Delete the account
 
 In the SQL Editor (production branch):
 
@@ -159,7 +188,7 @@ It must say `DELETE 1`. `DELETE 0` means the id and email don't belong together,
 - **The daily AI counters stay**, as the privacy page says. They're `ai_usage_daily` rows whose scope contains her internal id, with no content.
 - `ai_spend` holds no user ids. `rateLimit` holds short-lived sign-in limits by IP address, not by account, and expires by itself.
 
-### (e) Verify
+### (f) Verify
 
 In the SQL Editor (every count must be 0):
 
@@ -178,17 +207,26 @@ select
   (select count(*) from ai_analysis_locks where user_id = 'USER_ID') as locks;
 ```
 
-Then, in the backend shell, run the script with `ACTION=list` once more. It must say `0 photo(s)`. If a photo appears (for example, an upload that was still in progress), run `ACTION=delete` and check again.
+Then, in the backend shell, run the script with `ACTION=list` once more. It must say `0 photo(s)`. If a photo appears (for example, she logged in again and uploaded something before (e)), run `ACTION=delete` and check again.
 
-### (f) Reply
+After (e) she can't log in any more: her login was deleted with the account.
+
+### (g) Reply
 
 Reply to her sign-up address that her account and data were deleted. Mention that the services SOLA uses may keep copies in their own backups or logs under their own policies, as the privacy page says.
 
 ## Practising on dev
 
-These steps were checked on 2026-12-29: the SQL on a local copy of SOLA's schema (export, deletion, the checks, and another account left untouched), and the photo script against a stand-in bucket. They haven't run on Railway or Neon yet, so before the first real request, practise once on the Neon **`dev`** branch and the **dev** backend (`--environment dev`, bucket `sola-photos`), with a **test account** you created. Never practise on a student's account.
+**Verified on 2026-12-29** on the Neon `dev` branch and the dev bucket, with two disposable `@example.test` accounts.
+- The export held only the target's data, without passwords, tokens or IPs. All 5 photo links downloaded as valid JPEGs.
+- The script refused an empty or partial id, `*`, and an unknown action. An interrupted delete, run again, deleted exactly the remaining photos.
+- `DELETE 0` for a mismatched email, `DELETE 1` for the right one.
+- Afterwards, the old session and a new login both failed, and only the target's rows and photos were gone.
+- That test also showed that a signed-in student can upload during the deletion, which is why (b) signs her out first.
+
+Each new team member should still practise once on the Neon **`dev`** branch and the **dev** backend (`--environment dev`, bucket `sola-photos`), with a **test account** you created. Never practise on a student's account.
 
 A dry run:
 1. Do the copy (step 3).
 2. Delete the account (step 4).
-3. Confirm that (e) shows zeros and the account can't log in.
+3. Confirm that (f) shows zeros and the account can't log in.
