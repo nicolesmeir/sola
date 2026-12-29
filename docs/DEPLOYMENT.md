@@ -94,6 +94,15 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 - **`production`:** no E2E suite. One manual sign-up → questionnaire → log-in smoke test, then delete that account.
 - **Design:** screenshots of `/`, `/login`, `/signup` and the questionnaire match the local build. On 2026-12-20 the deployed `dev` pages were byte-for-byte identical to the original baseline.
 
+## Release checklist: confirm the deployed commit (added 2026-12-29)
+**Always check that each service runs the expected commit. A green status isn't enough.** On 2026-12-28 two PRs merged 43 seconds apart: #62 (code), then #64 (docs only). Railway evaluated its watch paths on the newest commit alone, so it marked **both** dev services `SKIPPED`. Dev kept running the code from before #62 while everything looked green.
+
+After every merge into `dev`, and at every production deploy:
+1. Note the expected commit, i.e. the head of the branch the environment deploys from (`git rev-parse origin/dev` or `origin/main`).
+2. For **each** service (`frontend` and `backend`), open its latest deployment and compare its commit with the expected one. In the dashboard: service → Deployments, the commit under the newest entry. Via MCP: `list-deployments`, `meta.commitHash`.
+3. A `SUCCESS` on an older commit, or a `SKIPPED` for a push that included code, means the code wasn't deployed. Redeploy that exact commit (dashboard: ⋮ → Redeploy, or "Deploy latest commit"; MCP: `redeploy` with `commitSha`), then check again.
+4. Only then run the smoke and security checks, and for production also confirm `robots.txt` matches the environment (indexed only in production, once PR #51 is merged).
+
 ## Seeing the services in the dashboard
 railway.com → **Projects** → **sola** → environment switcher at the top → **dev**. The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.
 
