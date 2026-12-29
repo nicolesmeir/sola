@@ -99,6 +99,7 @@ Railway runbook, variables and post-deploy checks: `docs/DEPLOYMENT.md`. Build/d
 - Better Auth tables (`user`, `session`, `account`, `verification`, `rateLimit`) use UUID ids, and app tables reference `"user"(id)`. Email verification is **off** for the pilot (user decision, 2026-12-20).
 - **No row-level security.** Per-user isolation is the backend's job: all queries go through `backend/src/db/repos/*`, take the user id from the verified session, and are covered by cross-account isolation tests (`*.db.test.ts`). Add an isolation test for every new table or repo function.
 - Migrations are append-only: never edit an applied file (the runner refuses), add a new `NNNN_name.sql`. Grants for new tables go in `db/grants.sql`.
+- **Data requests** (a student asks for a copy or deletion, `/privacy`): done by hand from `docs/DATA_REQUESTS.md` until self-service deletion (#53): one-time access setup (Neon, Railway with an SSH key), identity check, read-only export, her sessions deleted first (no session cache, so she's signed out at once), photos deleted before the `"user"` row (everything else cascades; `ai_usage_daily` counters stay), two people check the user id. A new table with user data must be added to that runbook's export and checks.
 
 ## Tech stack
 - Frontend: Next.js 16 (App Router, TypeScript, `frontend/src/`), Tailwind CSS v4 (tokens in `src/app/globals.css` `@theme`). Next 16 renamed middleware → `src/proxy.ts`; read `node_modules/next/dist/docs/` before using unfamiliar APIs.
