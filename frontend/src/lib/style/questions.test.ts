@@ -50,6 +50,11 @@ describe("answersSchema", () => {
     expect(answersSchema.safeParse({ ...fullAnswers, silhouette: ["<script>"] }).success).toBe(false);
   });
 
+  it("accepts only one answer for single-choice questions", () => {
+    expect(answersSchema.safeParse({ ...fullAnswers, silhouette: ["relaxed", "tailored"] }).success).toBe(false);
+    expect(answersSchema.safeParse({ ...fullAnswers, aesthetic: ["quiet-luxury", "french-classic"] }).success).toBe(true);
+  });
+
   it("strips unknown keys", () => {
     const r = answersSchema.safeParse({ ...fullAnswers, user_id: "someone-else" });
     expect(r.success && "user_id" in r.data).toBe(false);
