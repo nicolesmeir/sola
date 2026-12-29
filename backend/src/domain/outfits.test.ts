@@ -9,6 +9,9 @@ const owned = new Map<string, Category | null>([
   ["dress1", "dress"],
   ["shoes1", "shoes"],
   ["coat1", "outerwear"],
+  ["trench1", "trench_coat"],
+  ["blazer1", "blazer"],
+  ["jacket1", "jacket"],
   ["untyped", null],
 ]);
 const look = (item_ids: string[], title = "Look") => ({ title, item_ids, explanation: "Because." });
@@ -59,5 +62,30 @@ describe("requestedCount", () => {
     expect(requestedCount("a couple of ideas for dinner")).toBe(2);
     expect(requestedCount("just one outfit please")).toBe(1);
     expect(requestedCount("what should I wear to the library?")).toBe(2);
+  });
+});
+
+describe("validateOutfits with the trench coat, blazer and jacket layers", () => {
+  it("keeps complete outfits that add them", () => {
+    const { outfits } = validateOutfits(
+      [look(["top1", "bottom1", "shoes1", "trench1"]), look(["dress1", "shoes1", "blazer1"]), look(["top2", "bottom1", "shoes1", "jacket1", "coat1"])],
+      owned,
+    );
+    expect(outfits).toHaveLength(3);
+  });
+
+  it("never counts them as a top, a bottom, a dress or shoes", () => {
+    const layers = ["trench1", "blazer1", "jacket1"];
+    const { outfits, dropped } = validateOutfits(
+      [
+        look(["top1", ...layers, "shoes1"]), // no bottom
+        look(["bottom1", ...layers, "shoes1"]), // no top
+        look(["top1", "bottom1", ...layers]), // owns shoes but none in the look
+        look([...layers]), // layers only
+      ],
+      owned,
+    );
+    expect(outfits).toEqual([]);
+    expect(dropped).toBe(4);
   });
 });
