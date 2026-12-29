@@ -12,8 +12,7 @@ describe("PRIVACY_NOTICE", () => {
     expect(PRIVACY_NOTICE.contactEmail).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
   });
 
-  it("promises a short, realistic answer time", () => {
-    expect(PRIVACY_NOTICE.responseDays).toBeGreaterThan(0);
-    expect(PRIVACY_NOTICE.responseDays).toBeLessThanOrEqual(30);
+  it("promises no answer deadline until the team agrees one", () => {
+    expect(PRIVACY_NOTICE).not.toHaveProperty("responseDays");
   });
 });

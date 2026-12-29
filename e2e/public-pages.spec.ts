@@ -72,6 +72,9 @@ test.describe("site chrome", () => {
     // No promises about other services' retention, and no self-service deletion yet.
     await expect(main).toContainText("handled under their own policies");
     await expect(main).not.toContainText("not used to train");
+    // No answer deadline until the team agrees one (Nicole, 29 Dec).
+    await expect(main).not.toContainText(/within \d+ days/);
+    await expect(main).toContainText("The whole SOLA team reads this inbox and handles your request.");
     await expect(main).not.toContainText(/delete my account|Account page/i);
     await expect(main.getByRole("link", { name: /its own privacy policy/ })).toHaveAttribute("href", "https://www.anthropic.com/legal/privacy");
     // The feedback survey runs on Google Forms.

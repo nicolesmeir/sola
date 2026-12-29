@@ -10,7 +10,7 @@ const list = "mt-3 list-disc space-y-2 pl-5";
 
 /** Plain-language privacy notice for the pilot: what SOLA keeps, who processes it, and how to delete it. */
 export default function PrivacyPage() {
-  const { lastUpdated, contactEmail, responseDays, analysisLooks } = PRIVACY_NOTICE;
+  const { lastUpdated, contactEmail, analysisLooks } = PRIVACY_NOTICE;
   const updated = new Date(lastUpdated).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const mail = (
     <a href={`mailto:${contactEmail}`} className="underline underline-offset-[3px]">
@@ -137,8 +137,7 @@ export default function PrivacyPage() {
             <h2 id="delete" className={h2}>Getting a copy or deleting your data</h2>
             <p className="mt-3">
               Write to us at {mail} from the email you signed up with, and say whether you want a copy of your data
-              or your account deleted. The whole SOLA team reads this inbox. We reply and finish your request within{" "}
-              {responseDays} days. If you write from another address, we first ask you to confirm from your account
+              or your account deleted. The whole SOLA team reads this inbox and handles your request. If you write from another address, we first ask you to confirm from your account
               email, so no one else can ask for your data.
             </p>
             <p className="mt-3">
