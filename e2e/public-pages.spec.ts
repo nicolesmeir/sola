@@ -24,6 +24,22 @@ test.describe("welcome page", () => {
   });
 });
 
+test.describe("search engines and link previews", () => {
+  test("the test site is hidden from search engines", async ({ page, request }) => {
+    await page.goto("/");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    const robots = await request.get("/robots.txt");
+    expect(robots.ok()).toBe(true);
+    expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
+  });
+
+  test("shared links get a title and description", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "SOLA — Smart Outfit & Look Assistant");
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", /clothes you already own/);
+  });
+});
+
 test.describe("site chrome", () => {
   test("footer links to the accessibility statement", async ({ page }) => {
     await page.goto("/");

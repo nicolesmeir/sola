@@ -15,10 +15,18 @@ import { releaseSpend, reserveSpend, settleSpend, spentMicroUsd, type AiFeature 
 import type { TxDb } from "../db/repos/ai-usage.js";
 import { safeErrorSummary } from "../log.js";
 
-/** The pilot budget is used up: no call was made and nothing was billed. */
+/**
+ * Why an AI call was refused for money reasons. Only for logs and tests: students always get
+ * a calm "temporarily unavailable" message, never budgets, amounts or providers.
+ * - app-cap: SOLA's own AI_TOTAL_BUDGET_USD for this environment would be passed.
+ * - provider-limit: Anthropic refused it (workspace monthly limit, organization cap or balance).
+ */
+export type BudgetReason = "app-cap" | "provider-limit";
+
+/** An AI call was refused for money reasons: no answer came back and nothing was billed. */
 export class AiBudgetExhausted extends Error {
-  constructor() {
-    super("AI budget used up");
+  constructor(readonly reason: BudgetReason = "app-cap") {
+    super(`AI call refused (${reason})`);
   }
 }
 
@@ -40,7 +48,7 @@ export function createSpendGuard(
       const id = await reserveSpend(db, { feature, model: params.model, test, worstMicroUsd, budgetMicroUsd });
       if (id === null) {
         log(`[ai] budget: ${feature} call refused, it could pass the ${usd(budgetMicroUsd)} AI budget`);
-        throw new AiBudgetExhausted();
+        throw new AiBudgetExhausted("app-cap");
       }
       let res: T;
       try {
@@ -88,7 +96,7 @@ export async function guarded<T extends Billed>(spend: SpendGuard | undefined, p
   } catch (err) {
     if (isProviderSpendLimit(err)) {
       console.error("[ai] budget: Anthropic refused the call, a workspace or credit spending limit is reached");
-      throw new AiBudgetExhausted();
+      throw new AiBudgetExhausted("provider-limit");
     }
     throw err;
   }

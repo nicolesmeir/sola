@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createFakeClothingTagger, TaggingUnavailable, type ClothingTagger } from "../ai/clothing-tagger.js";
+import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { createFakeStyleAnalyzer } from "../ai/style-analyzer.js";
 import { createApp } from "../app.js";
 import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
@@ -204,6 +205,21 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       expect(res).toMatchObject({ tagging: "limit", item: { category: null } });
       expect(tagger.calls).toBe(0);
     });
+
+    it.each(["app-cap", "provider-limit"] as const)(
+      "refused for money reasons (%s): tagging is \"paused\" (not a technical failure), refunded, and the piece is saved untagged",
+      async (reason) => {
+        const broke: ClothingTagger = { tag: async () => Promise.reject(new AiBudgetExhausted(reason)) };
+        const a = appWith(broke);
+        const { cookie, id } = await student(a, "Paused");
+        const res = (await (await upload(a, cookie)).json()) as Json;
+        expect(res).toMatchObject({ tagging: "paused", item: { category: null, colors: [] } });
+        expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: false })).toBe(0); // her daily allowance is untouched
+        // Manual fallback still works: she types it herself.
+        const typed = await call(a, cookie, `/api/wardrobe/${res.item.id}`, { method: "PATCH", body: { category: "top", colors: ["cream"], name: "Cream knit" } });
+        expect(typed.status).toBe(200);
+      },
+    );
 
     it("a failed call (nothing billed) is refunded; the piece is saved untagged", async () => {
       const failing: ClothingTagger = { tag: async () => Promise.reject(new TaggingUnavailable("outage")) };
