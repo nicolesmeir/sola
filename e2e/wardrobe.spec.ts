@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
-import { canUseTestDb, clearPieceType } from "./helpers/db";
+import { canUseTestDb, clearPieceType, makePieceUntagged } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
@@ -206,6 +206,55 @@ test("My Wardrobe: Save explains a missing name, type or color under that field,
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(page.getByText("Bottom · Camel")).toBeVisible();
+});
+
+test("My Wardrobe: an unnamed piece (AI tagging off) stays visible and usable; the quick type menu still works; Enter shows the same messages; naming it saves", async ({ page }) => {
+  test.skip(!canUseTestDb(), "needs the local test database to make a piece untagged");
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(2));
+  await expect(cards(page)).toHaveCount(2, { timeout: 60_000 }); // slow under full-suite load
+
+  // Onboarding: the untagged piece shows as "New piece", and its quick type menu (no dialog, no name needed) works.
+  await makePieceUntagged(email, "Cream knit sweater");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit New piece" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Type of this piece" }).selectOption({ label: "Top" });
+  await expect(page.getByRole("button", { name: "Edit Top" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit Top" })).toBeVisible(); // saved without a name
+
+  // My Wardrobe: still on the grid (titled by its type), and the Top filter finds it.
+  await page.goto("/wardrobe");
+  await expect(cards(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Top (1)" }).click();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Edit Top" })).toBeVisible();
+
+  // Opened: Save says what's missing and puts her in the Name field.
+  await page.getByRole("button", { name: "Edit Top" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const nameField = dialog.getByLabel("Name");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.locator("#edit-name-error")).toHaveText("Please add a name for this piece.");
+  await expect(dialog.locator("#edit-colors-error")).toHaveText("Please pick at least one color.");
+  await expect(nameField).toBeFocused();
+
+  // Enter in Name (#75) runs the same checks: the name message goes, the color one stays, nothing is saved.
+  await nameField.fill("Soft knit sweater");
+  await nameField.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("#edit-name-error")).toHaveText("");
+  await expect(dialog.locator("#edit-colors-error")).toHaveText("Please pick at least one color.");
+
+  // With a color, Enter saves it: "Piece saved", the new name on the card, and it stays after a reload.
+  await dialog.getByRole("checkbox", { name: "Cream" }).click();
+  await expect(dialog.locator("#edit-colors-error")).toHaveText("");
+  await nameField.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "Piece saved" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Edit Soft knit sweater" })).toBeVisible();
+  await expect(page.getByText("Top · Cream")).toBeVisible();
 });
 
 test("My Wardrobe: Delete piece asks first; Cancel keeps the piece, Delete removes it", async ({ page }) => {

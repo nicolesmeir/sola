@@ -68,3 +68,20 @@ export async function clearPieceType(email: string, pieceName: string) {
     await client.end();
   }
 }
+
+/** Makes a test piece look like an untagged upload (AI tagging off): no name, no type, no colors. */
+export async function makePieceUntagged(email: string, pieceName: string) {
+  if (!email.endsWith("@example.test")) throw new Error("Only throwaway test accounts may be changed");
+  const client = new pg.Client({ connectionString: databaseUrl()! });
+  await client.connect();
+  try {
+    const { rowCount } = await client.query(
+      `update clothing_items set name = '', category = null, colors = '{}', ai_tagged = false
+        where name = $2 and user_id = (select id from "user" where email = $1)`,
+      [email, pieceName],
+    );
+    if (rowCount !== 1) throw new Error("test piece not found");
+  } finally {
+    await client.end();
+  }
+}
