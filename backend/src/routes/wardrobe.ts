@@ -65,8 +65,12 @@ const patchSchema = z
   .partial()
   .refine((p) => Object.keys(p).length > 0);
 
-/** How the AI tagging of an upload went (the page explains it to the student). */
-export type Tagging = "tagged" | "off" | "limit" | "unrecognized" | "unavailable";
+/**
+ * How the AI tagging of an upload went (the page explains it to the student).
+ * "paused" is a money-related refusal (SOLA's cap or Anthropic's limit, see the logs);
+ * "unavailable" is a temporary technical failure. Both are refunded.
+ */
+export type Tagging = "tagged" | "off" | "limit" | "unrecognized" | "unavailable" | "paused";
 
 export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTestCounters }: WardrobeDeps) {
   const app = new Hono<Env>();
@@ -135,8 +139,13 @@ export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTes
           } else tagging = "unrecognized";
         } catch (err) {
           await refundAiCall(db, userId, slot.day, usage);
-          if (!(err instanceof TaggingUnavailable || err instanceof AiBudgetExhausted)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
-          tagging = "unavailable";
+          if (err instanceof AiBudgetExhausted) {
+            console.error(`[ai] tagging paused: ${err.reason}`);
+            tagging = "paused";
+          } else {
+            if (!(err instanceof TaggingUnavailable)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
+            tagging = "unavailable";
+          }
         }
       }
     }

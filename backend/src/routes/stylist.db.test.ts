@@ -199,8 +199,8 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
       expect(((await limited.json()) as Json).error).toBe(STYLIST_COPY.userLimit);
     });
 
-    it("the overall AI budget used up: an honest message, and the daily request is given back", async () => {
-      const broke: Stylist = { style: async () => Promise.reject(new AiBudgetExhausted()) };
+    it.each(["app-cap", "provider-limit"] as const)("refused for money reasons (%s): a calm \"temporarily unavailable\", and the daily request is given back", async (reason) => {
+      const broke: Stylist = { style: async () => Promise.reject(new AiBudgetExhausted(reason)) };
       const a = appWith(broke);
       const s = await student(a);
       const res = await ask(a, s.cookie, "class");

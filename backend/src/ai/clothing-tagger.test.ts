@@ -97,3 +97,34 @@ describe("accessories (watches, bracelets, rings, necklaces/chains, hats/caps)",
     expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/accessories/);
   });
 });
+
+describe("scarves (scarves, shawls, pashminas, snoods, wraps)", () => {
+  const tagAs = (category: string, name: string) =>
+    stub(200, message("end_turn", JSON.stringify({ is_clothing: true, category, colors: ["cream"], name }))).tagger.tag(Buffer.from("x"));
+
+  it.each([
+    ["accessory", "Cream wool scarf"],
+    ["outerwear", "Camel cashmere wrap"],
+    ["top", "Black pashmina"],
+    ["accessory", "Plaid shawl"],
+  ])("files a piece the model typed as %s but named \"%s\" under scarf", async (category, name) => {
+    expect(await tagAs(category, name)).toEqual({ kind: "tags", tags: { category: "scarf", colors: ["cream"], name } });
+  });
+
+  it("keeps the model's type for look-alike names, and accessories stay accessories", async () => {
+    expect(await tagAs("dress", "Wrap dress")).toMatchObject({ tags: { category: "dress" } });
+    expect(await tagAs("top", "Scarf-print blouse")).toMatchObject({ tags: { category: "top" } });
+    expect(await tagAs("scarf", "Gold chain necklace")).toMatchObject({ tags: { category: "accessory" } });
+  });
+
+  it("keeps scarf when the model already chose it, and accepts scarf in its answer", async () => {
+    expect(cleanTags({ is_clothing: true, category: "scarf", colors: ["red"], name: "Red knit" }).category).toBe("scarf");
+    expect(await tagAs("scarf", "Red knit")).toMatchObject({ tags: { category: "scarf" } });
+  });
+
+  it("tells the model to use scarf for these pieces, not accessory", () => {
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("accessory, scarf");
+    expect(CLOTHING_TAGGING_SYSTEM).toContain("Use scarf for scarves, shawls, pashminas, snoods and wraps.");
+    expect(CLOTHING_TAGGING_SYSTEM).not.toMatch(/belts, scarves/);
+  });
+});

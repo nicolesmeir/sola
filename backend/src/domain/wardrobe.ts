@@ -1,5 +1,5 @@
 /** Clothing types SOLA styles with (matches clothing_items' check constraint). Mirrors frontend/src/lib/types.ts. */
-export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory"] as const;
+export const CATEGORIES = ["top", "bottom", "dress", "outerwear", "shoes", "bag", "accessory", "scarf"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /**
@@ -39,6 +39,23 @@ export const ACCESSORY_NOUNS = new Set([
 export function isAccessoryName(name: string): boolean {
   const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
   return words.length > 0 && ACCESSORY_NOUNS.has(words[words.length - 1]);
+}
+
+/**
+ * Pieces that always belong under "scarf" (the SCARF tab): scarves, shawls, pashminas, snoods
+ * and wraps. Same last-word rule as accessories, so "Wrap dress" stays a dress and
+ * "Scarf-print blouse" stays a top.
+ */
+export const SCARF_NOUNS = new Set([
+  "scarf", "scarves", "scarfs",
+  "shawl", "shawls", "pashmina", "pashminas",
+  "snood", "snoods", "wrap", "wraps",
+]);
+
+/** True when the name's last word (e.g. "Cream wool scarf", "Black pashmina") is a scarf noun. */
+export function isScarfName(name: string): boolean {
+  const words = name.toLowerCase().split(/[\s-]+/).map((w) => w.replace(/[^a-z]/g, "")).filter(Boolean);
+  return words.length > 0 && SCARF_NOUNS.has(words[words.length - 1]);
 }
 
 /** Wardrobe setup: 5 typed pieces to continue, 10 encouraged (pilot metric). */
