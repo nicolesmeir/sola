@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { completeWardrobe, deletePiece, updatePiece, uploadPiece, type Tagging } from "@/app/onboarding/wardrobe/actions";
 import { shrinkPhoto } from "@/lib/inspiration/shrink";
@@ -21,6 +21,9 @@ import {
 } from "@/lib/wardrobe/options";
 import { withTimeout } from "@/lib/wardrobe/request-timeout";
 import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
+
+/** How long the "Piece saved" / "Piece deleted" toast stays. */
+const TOAST_MS = 2500;
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
@@ -103,6 +106,17 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       </label>
     </>
   );
+
+  // "Piece saved" / "Piece deleted": shown only after the request succeeds, gone after 2.5 s.
+  // A new one restarts the timer (and is announced again, via the key); none fires after unmount.
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function showToast(text: string) {
+    clearTimeout(toastTimer.current);
+    setToast((t) => ({ id: (t?.id ?? 0) + 1, text }));
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  }
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   return (
     <div className={mode === "onboarding" ? "mx-auto max-w-[1040px] pt-space-lg" : "mx-auto max-w-[1440px] px-margin-mobile py-space-lg lg:px-margin"}>
@@ -280,13 +294,24 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
           onSaved={(saved) => {
             setItems((p) => p.map((x) => (x.id === saved.id ? saved : x)));
             setEditing(null);
+            showToast("Piece saved");
           }}
           onDeleted={(id) => {
             setItems((p) => p.filter((x) => x.id !== id));
             setEditing(null);
+            showToast("Piece deleted");
           }}
         />
       )}
+
+      {/* Always on the page (empty when quiet) so the message is announced when it appears. */}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
+        {toast && (
+          <p key={toast.id} className="rounded-full bg-primary-container px-5 py-2.5 text-body-sm text-white shadow-lg">
+            {toast.text}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

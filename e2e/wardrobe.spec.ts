@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
+import { canUseTestDb, clearPieceType } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
- * with the fake AI (tags cycle top, bottom, shoes, dress, outerwear, …) and in-memory photos:
+ * with the fake AI (tags cycle top, bottom, shoes, dress, trench coat, …) and in-memory photos:
  * no paid API call, no bucket. Untagged/manual tagging is covered by the backend DB tests.
  */
 test.skip(Boolean(process.env.E2E_BASE_URL), "uses the local fake AI and photo store");
@@ -33,9 +34,10 @@ const pieces = (n: number, from = 0) =>
 
 /** Sign up, answer the questionnaire, skip the analysis → wardrobe step. */
 async function toWardrobeStep(page: Page) {
+  const email = newEmail();
   await page.goto("/signup");
   await page.getByLabel("First name").fill("Maya");
-  await page.getByLabel("Email").fill(newEmail());
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/style$/);
@@ -48,6 +50,7 @@ async function toWardrobeStep(page: Page) {
   await page.getByRole("button", { name: "Continue without analysis for now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
+  return email;
 }
 
 const files = (page: Page) => page.locator("#wardrobe-files");
@@ -129,7 +132,7 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit piece" });
   const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
-  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf"]);
   await dialog.getByRole("radio", { name: "Scarf" }).click();
   await expect(dialog.getByRole("radio", { name: "Scarf" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByLabel("Name").fill("Cream wool scarf");
@@ -267,6 +270,55 @@ test("My Wardrobe: a save that never answers ends in a message after 20 s, and t
   await page.reload();
   await expect(page.getByText("Soft knit sweater")).toBeVisible();
   expect(held).toHaveLength(1);
+});
+
+test("My Wardrobe: Trench Coat, Blazer and Jacket come right after Outerwear, in the pills, the type menu and the filters", async ({ page }) => {
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles([...(await pieces(2)), ...(await pieces(1, 4))]); // sweater, trousers, camel trench coat
+  await expect(cards(page)).toHaveCount(3, { timeout: 60_000 }); // slow under full-suite load
+
+  // The fake AI files the camel trench coat under Trench Coat, with its own filter.
+  await page.goto("/wardrobe");
+  await expect(page.getByText("Trench Coat · Camel")).toBeVisible();
+  await page.getByRole("button", { name: "Trench Coat (1)" }).click();
+  await expect(page.getByRole("button", { name: "Trench Coat (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Edit Camel trench coat" })).toBeVisible();
+  await page.getByRole("button", { name: /^All/ }).click();
+
+  // Edit dialog: the pills in the approved order; save the sweater as a Blazer.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
+  for (const [i, type] of ["Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes"].entries()) await expect(types.nth(3 + i)).toHaveText(type);
+  await dialog.getByRole("radio", { name: "Blazer" }).click();
+  await expect(dialog.getByRole("radio", { name: "Blazer" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByLabel("Name").fill("Cream wool blazer");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Blazer · Cream")).toBeVisible(); // saved, not just shown
+
+  // A piece without a type (as when AI tagging is off): pick Jacket from the card's menu.
+  test.skip(!canUseTestDb(), "needs the local test database to clear a piece's type");
+  await clearPieceType(email, "Charcoal wide-leg trousers");
+  await page.reload();
+  const menu = page.getByRole("combobox", { name: "Type of this piece" });
+  await expect(menu.locator("option")).toHaveText([
+    "Choose type…", "Top", "Bottom", "Dress", "Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf",
+  ]);
+  await menu.selectOption({ label: "Jacket" });
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+
+  // Each new type has its own filter, showing only its piece.
+  for (const [type, piece] of [["Trench Coat", "Camel trench coat"], ["Blazer", "Cream wool blazer"], ["Jacket", "Charcoal wide-leg trousers"]]) {
+    await page.getByRole("button", { name: `${type} (1)` }).click();
+    await expect(page.getByRole("button", { name: `${type} (1)` })).toHaveAttribute("aria-pressed", "true");
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: `Edit ${piece}` })).toBeVisible();
+  }
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {
