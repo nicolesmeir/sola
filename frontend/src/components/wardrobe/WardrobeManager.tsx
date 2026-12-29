@@ -352,6 +352,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
 
       {editing && (
         <EditDialog
+          key={editing.id} // a fresh dialog (and no pending delete question) for each piece
           item={editing}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
@@ -404,6 +405,7 @@ function EditDialog({
   const inFlight = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
 
   // Native modal dialog: focus trap, Esc to close, backdrop.
   const open = (el: HTMLDialogElement | null) => {
@@ -445,9 +447,16 @@ function EditDialog({
     });
   }
 
+  function cancelDelete() {
+    setConfirmDelete(false);
+    // Back to the button she pressed, once it's on screen again.
+    requestAnimationFrame(() => deleteRef.current?.focus());
+  }
+
   async function remove() {
     if (inFlight.current) return;
-    if (!confirmDelete) return setConfirmDelete(true);
+    if (!confirmDelete) return setConfirmDelete(true); // only the question's Delete button deletes
+    // #69's guard: one request at a time, bounded by 20 s, and the dialog always recovers.
     await once("delete", async () => {
       const res = await withTimeout(deletePiece(item.id));
       if ("error" in res) setError(res.error);
@@ -557,24 +566,56 @@ function EditDialog({
 
         {/* Sticky so Save stays in reach on a phone without scrolling past every color. */}
         <div className="sticky -bottom-6 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-surface-variant bg-surface-bright px-6 py-4">
-          <button
-            type="button"
-            onClick={() => void remove()}
-            disabled={busy}
-            className="label-caps inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-error hover:bg-error-container/40 disabled:opacity-50"
-          >
-            <Icon name="delete" size={16} /> {confirmDelete ? "Tap again to delete" : "Delete piece"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={busy}
-            aria-busy={isSaving}
-            className="label-caps inline-flex h-11 items-center gap-2 rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:cursor-wait disabled:opacity-60"
-          >
-            {isSaving && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />}
-            {isSaving ? "Saving…" : "Save"}
-          </button>
+          {confirmDelete ? (
+            // Asked in place, so one stray tap never deletes a piece.
+            <div role="group" aria-labelledby="delete-question" className="flex w-full flex-wrap items-center justify-between gap-3">
+              <p id="delete-question" className="font-serif text-[1.05rem]">
+                Delete this piece?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={cancelDelete}
+                  disabled={busy}
+                  className="label-caps inline-flex h-11 items-center rounded-full border border-outline-variant px-5 hover:bg-surface-container disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void remove()}
+                  disabled={busy}
+                  aria-busy={pending === "delete"}
+                  className="label-caps inline-flex h-11 items-center gap-1.5 rounded-full bg-error px-5 text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+                >
+                  <Icon name="delete" size={16} /> {pending === "delete" ? "Deleting…" : "Delete"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                ref={deleteRef}
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                disabled={busy}
+                className="label-caps inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-error hover:bg-error-container/40 disabled:opacity-50"
+              >
+                <Icon name="delete" size={16} /> Delete piece
+              </button>
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={busy}
+                aria-busy={isSaving}
+                className="label-caps inline-flex h-11 items-center gap-2 rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:cursor-wait disabled:opacity-60"
+              >
+                {isSaving && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />}
+                {isSaving ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </dialog>
