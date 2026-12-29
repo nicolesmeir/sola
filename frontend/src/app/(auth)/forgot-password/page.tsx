@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { REPLY_DAYS, TEAM_EMAIL, resetRequestHref } from "@/lib/auth/forgot-password";
+import { TEAM_EMAIL, resetRequestHref } from "@/lib/auth/forgot-password";
 
 export const metadata = { title: "Forgot your password? — SOLA" };
 
@@ -27,7 +27,7 @@ export default function ForgotPasswordPage() {
             that address, so nobody else can take over your account.
           </Step>
           <Step n={2}>
-            We&rsquo;ll reply with a temporary password as soon as we can, within {REPLY_DAYS} days at the latest.
+            The team will reply with a temporary password as soon as we can.
             You&rsquo;ll be signed out on every device.
           </Step>
           <Step n={3}>Log in with the temporary password. Don&rsquo;t share it with anyone.</Step>

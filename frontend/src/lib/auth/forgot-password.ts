@@ -5,9 +5,6 @@
  */
 export const TEAM_EMAIL = "solaoutfits@gmail.com";
 
-/** Same promise as other requests to the team inbox. */
-export const REPLY_DAYS = 7;
-
 export const RESET_SUBJECT = "Reset my SOLA password";
 export const RESET_BODY =
   "Hi SOLA team,\n\nI forgot my password. Please reset the password for the SOLA account that uses this email address.\n\nThank you!";

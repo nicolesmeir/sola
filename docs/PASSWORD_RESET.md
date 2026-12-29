@@ -6,7 +6,7 @@ SOLA sends no email during the pilot, so there's no automatic reset link. Instea
 2. A team member checks the request and runs the reset script (below). It sets a temporary password, signs her out on every device and prints the password once.
 3. The team member **replies to the same email**, to the account's own address, with the temporary password.
 
-We reply as soon as we can, within 7 days at the latest (the page says so).
+The page promises a reply "as soon as we can", with no deadline: like other requests to the inbox, a deadline waits until the team agrees an operational process.
 
 ## Before running the script
 

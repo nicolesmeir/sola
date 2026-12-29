@@ -90,7 +90,8 @@ test.describe("log in form", () => {
     await expect(page).toHaveTitle("Forgot your password? — SOLA");
     await expect(page.getByRole("heading", { level: 1, name: "Forgot your password?" })).toBeVisible();
     await expect(page.getByText("from the email address you signed up with")).toBeVisible();
-    await expect(page.getByText("within 7 days at the latest")).toBeVisible();
+    await expect(page.getByText("reply with a temporary password as soon as we can")).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/within \d+ days/); // no deadline until the team agrees one
 
     const email = page.getByRole("link", { name: "Email the SOLA team" });
     const href = (await email.getAttribute("href"))!;
