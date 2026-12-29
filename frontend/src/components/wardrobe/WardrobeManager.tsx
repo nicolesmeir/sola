@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { completeWardrobe, deletePiece, updatePiece, uploadPiece, type Tagging } from "@/app/onboarding/wardrobe/actions";
 import { shrinkPhoto } from "@/lib/inspiration/shrink";
 import { takeFiles } from "@/lib/inspiration/resize";
+import { matchesSearch } from "@/lib/wardrobe/search";
 import type { Category } from "@/lib/types";
 import {
   CATEGORIES,
@@ -41,12 +42,15 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
   const [status, setStatus] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [filter, setFilter] = useState<Category | "all">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<WardrobeItem | null>(null);
   const [continued, continueAction, continuing] = useActionState(completeWardrobe, null);
 
   const typed = items.filter((i) => i.category !== null).length;
   const hint = varietyHint(missingForOutfits(items.map((i) => i.category)));
-  const shown = filter === "all" ? items : items.filter((i) => i.category === filter);
+  const shown = (filter === "all" ? items : items.filter((i) => i.category === filter)).filter((i) => matchesSearch(i, searchQuery));
+  const noMatches = items.length > 0 && shown.length === 0 && searchQuery.trim() !== "";
   const counts = useMemo(() => Object.fromEntries(CATEGORIES.map((c) => [c, items.filter((i) => i.category === c).length])), [items]);
 
   async function addFiles(list: FileList | File[]) {
@@ -57,6 +61,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
     setUploading(true);
     let failed: string | null = null;
     let untagged: Exclude<Tagging, "tagged" | "off"> | null = null;
+    let added = 0;
     for (const [i, file] of take.entries()) {
       setStatus(`Adding piece ${i + 1} of ${take.length}…`);
       const form = new FormData();
@@ -65,11 +70,17 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       if ("error" in res) failed = res.error;
       else {
         setItems((p) => [...p, res.item]);
+        added++;
         if (res.tagging !== "tagged" && res.tagging !== "off") untagged = res.tagging;
       }
     }
     setUploading(false);
     setStatus(null);
+    // New pieces must be visible: clear the search and show All, but only if something was added.
+    if (added) {
+      setSearchQuery("");
+      setFilter("all");
+    }
     if (untagged) setNote(TAGGING_NOTE[untagged]);
     if (failed) setError(failed);
     else if (skipped) setError(`Only ${max} pieces fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.`);
@@ -202,6 +213,38 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       </div>
 
       {mode === "closet" && items.length > 0 && (
+        <div role="search" className="relative mt-space-md max-w-md">
+          <label htmlFor="wardrobe-search" className="sr-only">
+            Search your wardrobe
+          </label>
+          <Icon name="search" size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-on-surface-variant" />
+          <input
+            ref={searchRef}
+            id="wardrobe-search"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name, type, or color..."
+            autoComplete="off"
+            className="w-full rounded-full border border-outline-variant bg-surface-container-lowest py-2.5 pr-11 pl-11 text-[16px] outline-none focus:border-blush-deep md:text-body-md [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearchQuery("");
+                searchRef.current?.focus();
+              }}
+              className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
+            >
+              <Icon name="close" size={18} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {mode === "closet" && items.length > 0 && (
         <div role="group" aria-label="Filter by type" className="mt-space-md flex flex-wrap gap-2">
           {(["all", ...CATEGORIES] as const)
             .filter((c) => c === "all" || counts[c] > 0)
@@ -220,6 +263,26 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
             ))}
         </div>
       )}
+
+      {/* The live region is always on the page (empty when there are results) so "no matches" is
+          announced; only the message is inside it, the Clear search button sits just outside. */}
+      <div className={noMatches ? "mt-space-md rounded-xl bg-surface-container-low px-6 py-10 text-center" : undefined}>
+        <p role="status" className="text-center text-body-md text-on-surface-variant">
+          {noMatches ? "No pieces match your search." : ""}
+        </p>
+        {noMatches && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              searchRef.current?.focus();
+            }}
+            className="label-caps mt-4 inline-flex h-11 items-center rounded-full border border-outline-variant px-5 hover:bg-surface-container"
+          >
+            Clear search
+          </button>
+        )}
+      </div>
 
       {items.length > 0 && (
         <ul className="mt-space-md grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
