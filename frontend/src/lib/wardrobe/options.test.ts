@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { itemTitle, missingForOutfits, varietyHint } from "./options";
+import { CATEGORIES, CATEGORY_NAMES, itemTitle, missingForOutfits, varietyHint } from "./options";
+import { CATEGORY_LABELS } from "@/lib/types";
 
 describe("missingForOutfits / varietyHint", () => {
   it("nudges towards a top, a bottom and shoes", () => {
@@ -14,5 +15,17 @@ describe("itemTitle", () => {
     expect(itemTitle({ name: "Black boots", category: "shoes" })).toBe("Black boots");
     expect(itemTitle({ name: "", category: "shoes" })).toBe("Shoes");
     expect(itemTitle({ name: "", category: null })).toBe("New piece");
+  });
+});
+
+describe("scarf type", () => {
+  it("is offered right after Accessory, in the same singular style as the other types", () => {
+    expect(CATEGORIES.map((c) => CATEGORY_NAMES[c])).toEqual(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+    expect(CATEGORY_LABELS.scarf).toBe("Scarves");
+  });
+
+  it("titles an unnamed scarf by its type, and never counts as a top, bottom or shoes", () => {
+    expect(itemTitle({ name: "", category: "scarf" })).toBe("Scarf");
+    expect(missingForOutfits(["scarf", "dress"])).toEqual(["shoes"]);
   });
 });
