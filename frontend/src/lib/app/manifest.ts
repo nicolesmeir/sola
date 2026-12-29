@@ -16,7 +16,8 @@ export const WEB_APP_MANIFEST: MetadataRoute.Manifest = {
   background_color: "#fbf9f6",
   theme_color: "#fbf9f6",
   lang: "en",
-  categories: ["lifestyle", "shopping"],
+  // Not "shopping": SOLA styles clothes students already own and never suggests buying (CLAUDE.md, out of scope).
+  categories: ["lifestyle"],
   icons: [
     { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
     { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

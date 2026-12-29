@@ -19,6 +19,10 @@ describe("web app manifest", () => {
     expect(WEB_APP_MANIFEST.background_color).toBe("#fbf9f6");
   });
 
+  it("is listed as lifestyle only, never shopping (SOLA doesn't sell or suggest buying)", () => {
+    expect(WEB_APP_MANIFEST.categories).toEqual(["lifestyle"]);
+  });
+
   it("lists 192 and 512 px icons plus a maskable one", () => {
     const icons = WEB_APP_MANIFEST.icons ?? [];
     expect(icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable"]);
