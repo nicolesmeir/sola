@@ -65,7 +65,8 @@ export const COPY = {
   running: "Your style analysis is already running.",
   off: "Style analysis isn't switched on yet. Please try again later.",
   unavailable: "SOLA couldn't analyze your looks right now. Please try again in a moment.",
-  budget: "SOLA's AI budget for this pilot has been used up, so style analysis is paused. Your looks and preferences are saved.",
+  // Money-related refusals (SOLA's cap or Anthropic's limit): the reason stays in the logs.
+  budget: "SOLA's style analysis is temporarily unavailable. Your looks and style preferences are safely saved. Please try again later.",
   refused: "SOLA couldn't analyze these photos. Please try different outfit photos.",
   analyzeFirst: "Analyze your looks first, or continue without analysis for now.",
   wrongStep: "Finish the style questionnaire first.",

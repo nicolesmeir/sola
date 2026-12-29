@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { completeWardrobe, deletePiece, updatePiece, uploadPiece, type Tagging } from "@/app/onboarding/wardrobe/actions";
 import { shrinkPhoto } from "@/lib/inspiration/shrink";
@@ -20,14 +20,14 @@ import {
   type WardrobeView,
 } from "@/lib/wardrobe/options";
 import { COLOR_LIMIT_NOTICE, tapColor } from "@/lib/wardrobe/color-picker";
+import { withTimeout } from "@/lib/wardrobe/request-timeout";
+import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
+
+/** How long the "Piece saved" / "Piece deleted" toast stays. */
+const TOAST_MS = 2500;
 
 const ANTHROPIC_PRIVACY = "https://www.anthropic.com/legal/privacy";
 
-const TAGGING_NOTE: Record<Exclude<Tagging, "tagged" | "off">, string> = {
-  limit: "SOLA has reached today's automatic tagging limit, so please choose the type yourself.",
-  unrecognized: "SOLA couldn't recognize a piece, so please choose its type.",
-  unavailable: "Automatic tagging didn't respond, so please choose the type yourself.",
-};
 
 /**
  * Onboarding step 3 (Stitch `digital_wardrobe_setup`) and My Wardrobe (Stitch
@@ -107,6 +107,17 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       </label>
     </>
   );
+
+  // "Piece saved" / "Piece deleted": shown only after the request succeeds, gone after 2.5 s.
+  // A new one restarts the timer (and is announced again, via the key); none fires after unmount.
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function showToast(text: string) {
+    clearTimeout(toastTimer.current);
+    setToast((t) => ({ id: (t?.id ?? 0) + 1, text }));
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  }
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   return (
     <div className={mode === "onboarding" ? "mx-auto max-w-[1040px] pt-space-lg" : "mx-auto max-w-[1440px] px-margin-mobile py-space-lg lg:px-margin"}>
@@ -285,13 +296,24 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
           onSaved={(saved) => {
             setItems((p) => p.map((x) => (x.id === saved.id ? saved : x)));
             setEditing(null);
+            showToast("Piece saved");
           }}
           onDeleted={(id) => {
             setItems((p) => p.filter((x) => x.id !== id));
             setEditing(null);
+            showToast("Piece deleted");
           }}
         />
       )}
+
+      {/* Always on the page (empty when quiet) so the message is announced when it appears. */}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
+        {toast && (
+          <p key={toast.id} className="rounded-full bg-primary-container px-5 py-2.5 text-body-sm text-white shadow-lg">
+            {toast.text}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -313,7 +335,12 @@ function EditDialog({
   const [colorLimit, setColorLimit] = useState(false);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  // What's in flight: Save shows "Saving…" only for a save, and every action waits for it.
+  const [pending, setPending] = useState<"save" | "delete" | null>(null);
+  const isSaving = pending === "save";
+  const busy = pending !== null;
+  // Set synchronously, so a fast double-click can't start a second request before React redraws.
+  const inFlight = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -329,30 +356,54 @@ function EditDialog({
     setColorLimit(next.atLimit);
   }
 
+  /**
+   * Runs one request at a time; always lets her try again, even if the request throws or never
+   * answers (withTimeout gives up after 20 s), so Close and Esc are never locked for good.
+   */
+  async function once(kind: "save" | "delete", run: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(kind);
+    setError(null);
+    try {
+      await run();
+    } catch {
+      setError(kind === "save" ? "We couldn't save this piece. Please try again." : "We couldn't delete this piece. Please try again.");
+    } finally {
+      inFlight.current = false;
+      setPending(null);
+    }
+  }
+
   async function save() {
+    if (inFlight.current) return;
     if (!category) return setError("Please choose a type.");
     if (!colors.length) return setError("Please choose at least one color.");
-    setBusy(true);
-    const res = await updatePiece(item.id, { category, colors, name: name.trim() });
-    setBusy(false);
-    if ("error" in res) setError(res.error);
-    else onSaved(res.item);
+    await once("save", async () => {
+      const res = await withTimeout(updatePiece(item.id, { category, colors, name: name.trim() }));
+      if ("error" in res) setError(res.error);
+      else onSaved(res.item);
+    });
   }
 
   async function remove() {
+    if (inFlight.current) return;
     if (!confirmDelete) return setConfirmDelete(true);
-    setBusy(true);
-    const res = await deletePiece(item.id);
-    setBusy(false);
-    if ("error" in res) setError(res.error);
-    else onDeleted(item.id);
+    await once("delete", async () => {
+      const res = await withTimeout(deletePiece(item.id));
+      if ("error" in res) setError(res.error);
+      else onDeleted(item.id);
+    });
   }
 
   return (
     <dialog
       ref={open}
       onClose={onClose}
+      // Esc waits until a save or delete has finished, so the dialog and the wardrobe stay in step.
+      onCancel={(e) => busy && e.preventDefault()}
       aria-labelledby="edit-title"
+      aria-busy={busy}
       className="m-auto w-[min(560px,calc(100vw-2rem))] rounded-2xl bg-surface-bright p-0 text-on-surface shadow-xl backdrop:bg-on-surface/40"
     >
       <div className="max-h-[85svh] overflow-y-auto p-6">
@@ -365,7 +416,13 @@ function EditDialog({
             </h2>
             {item.aiTagged && <p className="mt-1 text-body-sm text-on-surface-variant">Suggested by SOLA. Change anything that&apos;s off.</p>}
           </div>
-          <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="rounded-full p-2 hover:bg-surface-container">
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            disabled={busy}
+            aria-label="Close"
+            className="rounded-full p-2 hover:bg-surface-container disabled:opacity-40"
+          >
             <Icon name="close" size={20} />
           </button>
         </div>
@@ -376,6 +433,12 @@ function EditDialog({
             value={name}
             maxLength={60}
             onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter saves, like the Save button (not mid-word in an IME, not while a save is running).
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || busy) return;
+              e.preventDefault();
+              void save();
+            }}
             placeholder="e.g. Cream ribbed sweater"
             className="mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md outline-none focus:border-blush-deep"
           />
@@ -402,7 +465,12 @@ function EditDialog({
         </fieldset>
 
         <fieldset className="mt-6">
-          <legend className="label-caps text-on-surface-variant">Colors (up to 3)</legend>
+          <legend className="label-caps text-on-surface-variant">
+            Colors (up to 3)
+            {/* Seen as "1/3"; heard via the live line below, so the group's name stays the same. */}
+            <span aria-hidden="true" className="ml-2 tabular-nums">{colors.length}/3</span>
+          </legend>
+          <span className="sr-only" aria-live="polite">{`${colors.length} of 3 colors selected`}</span>
           <div className="mt-2 flex flex-wrap gap-2">
             {COLORS.map((c) => (
               <button
@@ -446,9 +514,11 @@ function EditDialog({
             type="button"
             onClick={() => void save()}
             disabled={busy}
-            className="label-caps inline-flex h-11 items-center rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:opacity-60"
+            aria-busy={isSaving}
+            className="label-caps inline-flex h-11 items-center gap-2 rounded-full bg-primary-container px-6 text-white hover:bg-[#363432] disabled:cursor-wait disabled:opacity-60"
           >
-            {busy ? "Saving…" : "Save"}
+            {isSaving && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" />}
+            {isSaving ? "Saving…" : "Save"}
           </button>
         </div>
       </div>

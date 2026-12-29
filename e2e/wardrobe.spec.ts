@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
+import { canUseTestDb, clearPieceType } from "./helpers/db";
 
 /**
  * Onboarding steps 3–4 (wardrobe, review) and My Wardrobe. Locally and in CI the backend runs
- * with the fake AI (tags cycle top, bottom, shoes, dress, outerwear, …) and in-memory photos:
+ * with the fake AI (tags cycle top, bottom, shoes, dress, trench coat, …) and in-memory photos:
  * no paid API call, no bucket. Untagged/manual tagging is covered by the backend DB tests.
  */
 test.skip(Boolean(process.env.E2E_BASE_URL), "uses the local fake AI and photo store");
@@ -33,9 +34,10 @@ const pieces = (n: number, from = 0) =>
 
 /** Sign up, answer the questionnaire, skip the analysis → wardrobe step. */
 async function toWardrobeStep(page: Page) {
+  const email = newEmail();
   await page.goto("/signup");
   await page.getByLabel("First name").fill("Maya");
-  await page.getByLabel("Email").fill(newEmail());
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Begin Personal Style Setup" }).click();
   await expect(page).toHaveURL(/\/onboarding\/style$/);
@@ -48,6 +50,7 @@ async function toWardrobeStep(page: Page) {
   await page.getByRole("button", { name: "Continue without analysis for now" }).click();
   await expect(page).toHaveURL(/\/onboarding\/wardrobe$/);
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
+  return email;
 }
 
 const files = (page: Page) => page.locator("#wardrobe-files");
@@ -129,7 +132,7 @@ test("My Wardrobe: a piece can be typed as Scarf, right after Accessory, and fil
   await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit piece" });
   const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
-  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Accessory", "Scarf"]);
+  await expect(types).toHaveText(["Top", "Bottom", "Dress", "Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf"]);
   await dialog.getByRole("radio", { name: "Scarf" }).click();
   await expect(dialog.getByRole("radio", { name: "Scarf" })).toHaveAttribute("aria-checked", "true");
   await dialog.getByLabel("Name").fill("Cream wool scarf");
@@ -195,6 +198,179 @@ test("My Wardrobe: a 4th color keeps the 3 picked and says how to pick another; 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Edit Charcoal wide-leg trousers" }).click();
   await expect(notice).toHaveText("");
+});
+
+test("My Wardrobe: Save shows Saving… and waits; a double-click sends one request; a failed save can be retried", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+  await page.goto("/wardrobe");
+
+  // The dialog's save goes out as a Server Action (a POST with a Next-Action header): hold it, count it, or fail it.
+  let saves = 0;
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let mode: "hold" | "fail" | "pass" = "hold";
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+    saves++;
+    if (mode === "fail") return route.abort("connectionreset");
+    if (mode === "hold") await held;
+    return route.continue();
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const save = dialog.getByRole("button", { name: /^(Save|Saving…)$/ });
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+
+  // Two clicks in the same instant, before React can redraw the button as disabled.
+  await save.evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(save).toHaveText("Saving…");
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByRole("button", { name: "Delete piece" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape"); // waits too
+  await expect(dialog).toBeVisible();
+  await save.click({ force: true }); // a third try while it's saving
+  await page.waitForTimeout(300);
+  expect(saves).toBe(1);
+
+  release();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  expect(saves).toBe(1);
+
+  // A save that fails (connection dropped): a message, and Save is ready to try again.
+  mode = "fail";
+  await page.getByRole("button", { name: "Edit Soft knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Ivory knit sweater");
+  await save.click();
+  await expect(dialog.getByText("We couldn't save this piece. Please try again.")).toBeVisible();
+  await expect(save).toHaveText("Save");
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
+
+  mode = "pass";
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Ivory knit sweater")).toBeVisible();
+  expect(saves).toBe(3);
+});
+
+test("My Wardrobe: a save that never answers ends in a message after 20 s, and the dialog can be closed again", async ({ page }) => {
+  await toWardrobeStep(page);
+  await files(page).setInputFiles(await pieces(1));
+  await expect(cards(page)).toHaveCount(1, { timeout: 60_000 }); // slow under full-suite load
+
+  // A controllable clock (it keeps ticking normally until we jump ahead), installed before My Wardrobe loads.
+  await page.clock.install();
+  await page.goto("/wardrobe");
+
+  // The dialog's save (a Server Action POST) is held and never answered, until the "network" drops it.
+  const held: Route[] = [];
+  let hang = true;
+  await page.route("**/wardrobe", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST" || !req.headers()["next-action"] || !hang) return route.fallback();
+    held.push(route);
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const save = dialog.getByRole("button", { name: /^(Save|Saving…)$/ });
+  const close = dialog.getByRole("button", { name: "Close" });
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+
+  // Locked only while the request is in flight…
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.clock.fastForward(19_000);
+  await expect(save).toHaveText("Saving…");
+  await expect(close).toBeDisabled();
+  expect(held).toHaveLength(1);
+
+  // …and after 20 s without an answer she gets a message, and everything works again.
+  await page.clock.fastForward(1_000);
+  await expect(dialog.getByRole("alert")).toHaveText("We couldn't save this piece. Please try again.");
+  await expect(save).toHaveText("Save");
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(close).toBeEnabled();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Soft knit sweater"); // her edit is kept
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Edit Cream knit sweater" })).toBeVisible(); // nothing was saved
+
+  // The stuck request finally fails (as a dropped connection does), and the same save then goes through.
+  hang = false;
+  for (const route of held) await route.abort("connectionreset");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialog.getByLabel("Name").fill("Soft knit sweater");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Soft knit sweater")).toBeVisible();
+  expect(held).toHaveLength(1);
+});
+
+test("My Wardrobe: Trench Coat, Blazer and Jacket come right after Outerwear, in the pills, the type menu and the filters", async ({ page }) => {
+  const email = await toWardrobeStep(page);
+  await files(page).setInputFiles([...(await pieces(2)), ...(await pieces(1, 4))]); // sweater, trousers, camel trench coat
+  await expect(cards(page)).toHaveCount(3, { timeout: 60_000 }); // slow under full-suite load
+
+  // The fake AI files the camel trench coat under Trench Coat, with its own filter.
+  await page.goto("/wardrobe");
+  await expect(page.getByText("Trench Coat · Camel")).toBeVisible();
+  await page.getByRole("button", { name: "Trench Coat (1)" }).click();
+  await expect(page.getByRole("button", { name: "Trench Coat (1)" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Edit Camel trench coat" })).toBeVisible();
+  await page.getByRole("button", { name: /^All/ }).click();
+
+  // Edit dialog: the pills in the approved order; save the sweater as a Blazer.
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit piece" });
+  const types = dialog.getByRole("group", { name: "Type" }).getByRole("radio");
+  for (const [i, type] of ["Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes"].entries()) await expect(types.nth(3 + i)).toHaveText(type);
+  await dialog.getByRole("radio", { name: "Blazer" }).click();
+  await expect(dialog.getByRole("radio", { name: "Blazer" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByLabel("Name").fill("Cream wool blazer");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Blazer · Cream")).toBeVisible(); // saved, not just shown
+
+  // A piece without a type (as when AI tagging is off): pick Jacket from the card's menu.
+  test.skip(!canUseTestDb(), "needs the local test database to clear a piece's type");
+  await clearPieceType(email, "Charcoal wide-leg trousers");
+  await page.reload();
+  const menu = page.getByRole("combobox", { name: "Type of this piece" });
+  await expect(menu.locator("option")).toHaveText([
+    "Choose type…", "Top", "Bottom", "Dress", "Outerwear", "Trench Coat", "Blazer", "Jacket", "Shoes", "Bag", "Accessory", "Scarf",
+  ]);
+  await menu.selectOption({ label: "Jacket" });
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/^Jacket · /)).toBeVisible();
+
+  // Each new type has its own filter, showing only its piece.
+  for (const [type, piece] of [["Trench Coat", "Camel trench coat"], ["Blazer", "Cream wool blazer"], ["Jacket", "Charcoal wide-leg trousers"]]) {
+    await page.getByRole("button", { name: `${type} (1)` }).click();
+    await expect(page.getByRole("button", { name: `${type} (1)` })).toHaveAttribute("aria-pressed", "true");
+    await expect(cards(page)).toHaveCount(1);
+    await expect(page.getByRole("button", { name: `Edit ${piece}` })).toBeVisible();
+  }
 });
 
 test("wardrobe, review and My Wardrobe have no WCAG 2.0 A/AA violations", async ({ page }) => {

@@ -24,6 +24,22 @@ test.describe("welcome page", () => {
   });
 });
 
+test.describe("search engines and link previews", () => {
+  test("the test site is hidden from search engines", async ({ page, request }) => {
+    await page.goto("/");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    const robots = await request.get("/robots.txt");
+    expect(robots.ok()).toBe(true);
+    expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
+  });
+
+  test("shared links get a title and description", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", "SOLA — Smart Outfit & Look Assistant");
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", /clothes you already own/);
+  });
+});
+
 test.describe("site chrome", () => {
   test("footer links to the accessibility statement", async ({ page }) => {
     await page.goto("/");
@@ -78,5 +94,23 @@ test.describe("page not found", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("This piece isn't in the wardrobe");
     await page.getByRole("link", { name: "Back to SOLA" }).click();
     await expect(page).toHaveURL(/\/$/);
+  });
+});
+
+test.describe("add to home screen", () => {
+  test("serves the web app manifest and its icons", async ({ page, request }) => {
+    await page.goto("/");
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    const res = await request.get("/manifest.webmanifest");
+    expect(res.ok()).toBe(true);
+    const manifest = await res.json();
+    expect(manifest).toMatchObject({ short_name: "SOLA", start_url: "/stylist", display: "standalone" });
+    expect(manifest.categories).toEqual(["lifestyle"]); // no "shopping" (#84)
+    for (const icon of manifest.icons as { src: string }[]) {
+      const img = await request.get(icon.src);
+      expect(img.ok(), icon.src).toBe(true);
+      expect(img.headers()["content-type"]).toContain("image/png");
+    }
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1);
   });
 });
