@@ -44,6 +44,6 @@ export async function resetPassword(auth: Auth, email: string, password = tempor
   await ctx.internalAdapter.updatePassword(found.user.id, await ctx.password.hash(password));
   // Whoever is signed in now (maybe not her) is signed out.
   const sessions = await ctx.internalAdapter.listSessions(found.user.id);
-  await ctx.internalAdapter.deleteSessions(found.user.id);
+  if (sessions.length) await ctx.internalAdapter.deleteSessions(sessions.map((s) => s.token));
   return { status: "reset", password, sessionsEnded: sessions.length };
 }
