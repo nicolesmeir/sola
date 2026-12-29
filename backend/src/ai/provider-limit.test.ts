@@ -44,6 +44,7 @@ describe("Anthropic spending limits", () => {
     ["prepaid credit used up", NO_CREDIT],
   ])("%s: stylist, style analysis and tagging all report the budget as used up", async (_, refusal) => {
     await expect(createClaudeStylist(FAKE_KEY, opts(refusal)).style("class", ctx)).rejects.toBeInstanceOf(AiBudgetExhausted);
+    await expect(createClaudeStylist(FAKE_KEY, opts(refusal)).style("class", ctx)).rejects.toMatchObject({ reason: "provider-limit" });
     await expect(createClaudeStyleAnalyzer(FAKE_KEY, opts(refusal)).analyze({ images: [], answers: {} })).rejects.toBeInstanceOf(AiBudgetExhausted);
     await expect(createClaudeClothingTagger(FAKE_KEY, opts(refusal)).tag(Buffer.from("jpeg"))).rejects.toBeInstanceOf(AiBudgetExhausted);
   });
