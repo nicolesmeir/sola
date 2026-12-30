@@ -1,3 +1,4 @@
+import { STYLIST_MODEL, STYLIST_MODELS } from "./ai/stylist/agent.js";
 import { z } from "zod";
 
 const flag = z.enum(["1"]).optional();
@@ -15,8 +16,16 @@ const schema = z.object({
   AI_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(500).default(40),
   /** Spending safeguard: Haiku clothing tags per UTC day for all students together. */
   AI_TAG_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(5000).default(400),
-  /** Spending safeguard: outfit requests (Opus agent) per UTC day for all students together. */
+  /** Spending safeguard: outfit requests per UTC day for all students together. */
   AI_OUTFIT_GLOBAL_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(60),
+  /**
+   * Persistent spending safeguard: the most SOLA may spend on Claude in total (US dollars,
+   * across restarts). Default = the $4.85 Anthropic balance on 2026-12-26 minus the $0.50
+   * verification reserve. Every call reserves its worst case first and is refused past it.
+   */
+  AI_TOTAL_BUDGET_USD: z.coerce.number().min(0).max(100).default(4.35),
+  /** The stylist's model: Haiku 5.5 (default, user decision 2026-12-27) or Opus 5.5. */
+  AI_STYLIST_MODEL: z.enum(STYLIST_MODELS).default(STYLIST_MODEL),
 
   /** Private Railway Bucket for photos (Railway reference variables). */
   BUCKET_ENDPOINT: z.url().optional(),

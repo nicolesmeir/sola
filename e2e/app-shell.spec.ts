@@ -53,6 +53,9 @@ test("log out from the account menu removes the session; logging in again works"
   await page.goto("/stylist");
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText("Noa", { exact: true })).toBeVisible();
+  const feedback = page.getByRole("link", { name: /Give feedback/ });
+  await expect(feedback).toHaveAttribute("href", /^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]+\/viewform$/);
+  await expect(feedback).toHaveAttribute("target", "_blank");
   await page.getByRole("button", { name: "Log out" }).click();
 
   await expect(page).toHaveURL(/\/$/);

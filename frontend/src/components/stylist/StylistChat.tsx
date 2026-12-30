@@ -10,6 +10,7 @@ import { weatherLine } from "@/lib/stylist/weather";
 import type { DayWeather, Outfit, StylistStatus } from "@/lib/stylist/types";
 import { LocationPicker } from "./LocationPicker";
 import { OutfitCard } from "./OutfitCard";
+import { SURVEY_URL } from "@/lib/feedback/survey";
 
 const noSubscription = () => () => {};
 
@@ -251,6 +252,20 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
                       />
                     ))}
                   </div>
+                  {selected[m.requestId] && (
+                    <p className="text-body-sm text-on-surface-variant">
+                      Enjoy your outfit! Is SOLA helping?{" "}
+                      <a
+                        href={SURVEY_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-blush-ink underline underline-offset-4"
+                      >
+                        Share your feedback (2 min)
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -286,6 +301,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
               id={inputId}
               rows={1}
               maxLength={500}
+              enterKeyHint="send"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onFocus={() => {

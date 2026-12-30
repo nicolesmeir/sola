@@ -52,4 +52,5 @@ next-env.d.ts
 # test output
 test-results/
 playwright-report/
+e2e-screenshots/
 blob-report/

@@ -65,7 +65,7 @@ test("skipped analysis → empty state → add looks → analyze → aesthetic, 
   await files(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
   await expect(page.getByText("2 analyses left today")).toBeVisible();
-  await expect(page.getByText(/sends your inspiration photos and style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends your inspiration looks and your style answers to Anthropic/)).toBeVisible();
   await analyze.click();
 
   const analysis = page.locator("section", { has: page.locator("#analysis-title") });
@@ -157,6 +157,60 @@ test("edit style preferences without repeating onboarding; still saved after log
   await page.waitForURL(/\/(stylist|onboarding\/wardrobe)$/);
   await page.goto("/style");
   await expect(prefs.getByText("Feminine & Flowing")).toBeVisible();
+});
+
+test("every look is analyzed: no choosing, no faded looks, and at most 8", async ({ page }) => {
+  await skippedAnalysis(page);
+  await expect(page.getByText("Add 3 to 8 looks. SOLA analyzes all of them.")).toBeVisible();
+  await files(page).setInputFiles(await looks(4));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
+  await expect(page.getByText("4 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
+  for (const img of await page.getByRole("img", { name: /^Inspiration look \d$/ }).all()) {
+    await expect(img).not.toHaveClass(/opacity-55/);
+  }
+
+  await files(page).setInputFiles(await looks(5));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(8, { timeout: 90_000 });
+  // (The "Only 8 looks fit" message is checked in onboarding: My Style reloads its data after uploads.)
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByText("You have 8 looks, the most SOLA uses. Delete one to add another.")).toBeVisible();
+  await expect(files(page)).toBeDisabled();
+  await page.getByRole("button", { name: "Analyze my style" }).click();
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+});
+
+test("adding a look marks the analysis out of date, and deleting it again shows up to date without a reload", async ({ page }) => {
+  await skippedAnalysis(page);
+  await files(page).setInputFiles(await looks(3));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
+  await page.getByRole("button", { name: "Analyze my style" }).click();
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+
+  await files(page).setInputFiles(await looks(1));
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(4);
+  await expect(page.getByText("Out of date")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete look 4" }).click();
+  await page.getByRole("dialog", { name: "Delete look 4?" }).getByRole("button", { name: "Delete look" }).click();
+  await expect(page.getByRole("img", { name: /^Inspiration look \d$/ })).toHaveCount(3);
+  await expect(page.getByText("Out of date")).toHaveCount(0); // no reload needed
+  await expect(page.getByText("Up to date with your current looks and answers.")).toBeVisible();
+});
+
+test("on phones, a shortcut near the top takes her to the inspiration looks", async ({ page, isMobile }) => {
+  await skippedAnalysis(page);
+  const shortcut = page.getByRole("link", { name: /Manage inspiration looks/ });
+  if (!isMobile) {
+    await expect(shortcut).toBeHidden(); // the gallery is already beside the analysis
+    return;
+  }
+  await expect(shortcut).toBeVisible();
+  await expect(shortcut).toContainText("(0/8)");
+  await expect(page.locator("#looks-title")).not.toBeInViewport();
+  await shortcut.click();
+  await expect(page.locator("#looks-title")).toBeInViewport();
+  await expect(page.locator("#looks-title")).toBeFocused();
 });
 
 test("My Style with an analysis has no WCAG 2.0 A/AA violations", async ({ page }) => {

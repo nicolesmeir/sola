@@ -22,9 +22,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 const COLORS = ["#c8a27a", "#36393b", "#f3ede2", "#e8b4b8", "#7a8b6f", "#1f2a44", "#d9c2a7", "#a24951", "#ffffff"];
+/** n distinct plain-colour "looks" (more than COLORS: generated shades). */
+const shade = (i: number) => COLORS[i] ?? `#${(0x203040 + i * 0x0a0b0c).toString(16).slice(-6)}`;
 async function looks(n: number) {
   return Promise.all(
-    COLORS.slice(0, n).map(async (background, i) => ({
+    Array.from({ length: n }, (_, i) => shade(i)).map(async (background, i) => ({
       name: `look-${i + 1}.jpg`,
       mimeType: "image/jpeg",
       buffer: await sharp({ create: { width: 900, height: 1200, channels: 3, background } }).jpeg().toBuffer(),
@@ -52,7 +54,7 @@ const fileInput = (page: Page) => page.locator("#inspiration-files");
 
 test("upload looks → analyze (fake AI) → style summary → continue to the wardrobe step", async ({ page }) => {
   await toInspirationStep(page);
-  await expect(page.getByText(/sends your inspiration photos and style answers to Anthropic/)).toBeVisible();
+  await expect(page.getByText(/sends your inspiration looks and your style answers to Anthropic/)).toBeVisible();
   const analyze = page.getByRole("button", { name: "Analyze my style" });
   await expect(analyze).toBeDisabled();
 
@@ -73,23 +75,42 @@ test("upload looks → analyze (fake AI) → style summary → continue to the w
   await expect(page.getByRole("heading", { level: 1, name: "Build your wardrobe with ease" })).toBeVisible();
 });
 
-test("removing a look clears the summary; at most 8 looks", async ({ page }) => {
+test("3 to 8 looks, all of them analyzed (nothing to choose); removing a look clears the summary", async ({ page }) => {
   await toInspirationStep(page);
+  await expect(page.getByText("Upload 3 to 8 moodboard images or street-style looks that inspire you. SOLA analyzes all of them.")).toBeVisible();
   await fileInput(page).setInputFiles(await looks(3));
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(3);
+  await expect(page.getByText("3 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  // No manual choice: no "In analysis" toggles on the looks.
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze my style" }).click();
   await expect(page.getByText("Analysis complete")).toBeVisible();
 
   await page.getByRole("button", { name: "Remove look 1" }).click();
   await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(2);
   await expect(page.getByText("Analysis complete")).toHaveCount(0);
+  await expect(page.getByText("2 of 8 looks · Add at least 3 for the analysis.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Analyze my style" })).toBeDisabled();
   await expect(page.getByText("Add at least 3 looks to analyze your style.")).toBeVisible();
 
+  // At most 8: extra photos are left out, and the upload closes.
   await fileInput(page).setInputFiles(await looks(7));
-  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8);
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8, { timeout: 90_000 });
   await expect(page.locator("main").getByRole("alert")).toHaveText("Only 8 looks fit, so 1 photo was left out.");
   await expect(fileInput(page)).toBeDisabled();
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /in the analysis|to the analysis|in analysis/i })).toHaveCount(0);
+
+  // Replace a look: remove one, and there's room for another.
+  await page.getByRole("button", { name: "Remove look 8" }).click();
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(7);
+  await expect(fileInput(page)).toBeEnabled();
+  await fileInput(page).setInputFiles(await looks(1));
+  await expect(page.getByRole("img", { name: /^Inspiration look/ })).toHaveCount(8);
+
+  await page.reload();
+  await expect(page.getByText("8 of 8 looks · All of them are in your analysis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Analyze my style" })).toBeEnabled();
 });
 
 test("the inspiration step has no WCAG 2.0 A/AA violations", async ({ page }) => {

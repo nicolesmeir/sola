@@ -13,11 +13,23 @@ import { z } from "zod";
 import { requestedCount, type ProposedOutfit } from "../../domain/outfits.js";
 import { CATEGORIES, type Category } from "../../domain/wardrobe.js";
 import { safeErrorSummary } from "../../log.js";
+import { AiBudgetExhausted, guarded, type SpendGuard } from "../spend-guard.js";
 import { STYLIST_PROMPT_VERSION, STYLIST_SYSTEM, stylistUserText } from "../prompts/stylist.js";
 import { createToolExecutor, STYLIST_TOOLS, type StylistContext } from "./tools.js";
 
-/** Verified 2026-12-21: images, tool use and structured outputs on claude-opus-5-5. */
-export const STYLIST_MODEL = "claude-opus-5-5";
+/**
+ * The stylist runs on Haiku 5.5 (user decision 2026-12-27, after the 2026-12-26 test:
+ * $0.001 vs $0.036 per request, 6.7 s vs 10.4 s). Opus 5.5 stays available via
+ * AI_STYLIST_MODEL; style analysis keeps Opus and clothing tagging keeps Haiku.
+ */
+export const STYLIST_MODEL = "claude-haiku-5-5";
+/**
+ * Models the stylist may run on (AI_STYLIST_MODEL). Verified 2026-12-26 in Anthropic's docs:
+ * Haiku 5.5 supports strict tools, structured outputs with tools and the effort parameter,
+ * so the same request works on both.
+ */
+export const STYLIST_MODELS = ["claude-opus-5-5", "claude-haiku-5-5"] as const;
+export type StylistModel = (typeof STYLIST_MODELS)[number];
 const MAX_TURNS = 4;
 const MAX_OUTPUT_TOKENS = 3000;
 
@@ -46,7 +58,12 @@ export interface Stylist {
 
 export function createClaudeStylist(
   apiKey: string,
-  { log = console.error, fetch }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch } = {},
+  {
+    log = console.error,
+    fetch,
+    model = STYLIST_MODEL,
+    spend,
+  }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch; model?: StylistModel; spend?: SpendGuard } = {},
 ): Stylist {
   const client = new Anthropic({ apiKey, timeout: 90_000, maxRetries: 1, ...(fetch ? { fetch } : {}) });
   return {
@@ -60,15 +77,18 @@ export function createClaudeStylist(
       for (let turn = 0; turn < MAX_TURNS; turn++) {
         let res: Anthropic.Message;
         try {
-          res = await client.messages.create({
-            model: STYLIST_MODEL,
+          const params = {
+            model,
             max_tokens: MAX_OUTPUT_TOKENS,
             system: STYLIST_SYSTEM,
             tools: STYLIST_TOOLS,
-            output_config: { effort: "medium", format: zodOutputFormat(answerSchema) },
+            output_config: { effort: "medium" as const, format: zodOutputFormat(answerSchema) },
             messages,
-          });
+          };
+          res = await guarded(spend, params, () => client.messages.create(params));
         } catch (err) {
+          // Budget used up before the first call: nothing billed, say so honestly.
+          if (err instanceof AiBudgetExhausted && turn === 0) throw err;
           log(`[ai] stylist call failed (turn ${turn + 1}): ${safeErrorSummary(err)}`);
           // The first call failing means nothing was billed; later turns were.
           if (turn === 0) throw new StylistUnavailable("request failed");
@@ -89,7 +109,7 @@ export function createClaudeStylist(
           continue;
         }
 
-        log(`[ai] stylist done (${STYLIST_PROMPT_VERSION}): turns=${turn + 1} stop=${res.stop_reason} in=${inTokens} out=${outTokens}`);
+        log(`[ai] stylist done (${STYLIST_PROMPT_VERSION}, ${model}): turns=${turn + 1} stop=${res.stop_reason} in=${inTokens} out=${outTokens}`);
         if (res.stop_reason === "refusal") return { kind: "refused" };
         if (res.stop_reason !== "end_turn") return { kind: "unusable", reason: `stopped: ${res.stop_reason}` };
         const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
@@ -111,8 +131,8 @@ export function createClaudeStylist(
 
 /**
  * Local/tests only, never a network call. Uses the same tools (wardrobe, weather) and
- * builds simple valid outfits: a top + bottom or a dress, shoes, a coat when it's cold
- * or rainy. Asks for what's missing when it can't.
+ * builds simple valid outfits: a top + bottom or a dress, shoes, and a warm layer (outerwear,
+ * a trench coat or a jacket; a blazer alone isn't enough) when it's cold or rainy. Asks for what's missing when it can't.
  */
 export function createFakeStylist(): Stylist & { calls: number } {
   const fake = {
@@ -126,7 +146,8 @@ export function createFakeStylist(): Stylist & { calls: number } {
       const weather = tools.state.weather;
       const cold = weather !== null && (weather.maxC < 14 || (weather.rainChance ?? 0) >= 60);
       const by = (c: Category) => ctx.items.filter((i) => i.category === c);
-      const [tops, bottoms, dresses, shoes, coats] = [by("top"), by("bottom"), by("dress"), by("shoes"), by("outerwear")];
+      const [tops, bottoms, dresses, shoes] = [by("top"), by("bottom"), by("dress"), by("shoes")];
+      const coats = [...by("outerwear"), ...by("trench_coat"), ...by("jacket")];
       const bases: string[][] = [];
       for (const t of tops) for (const b of bottoms) bases.push([t.id, b.id]);
       for (const d of dresses) bases.push([d.id]);

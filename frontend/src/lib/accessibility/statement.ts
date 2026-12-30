@@ -4,14 +4,14 @@
  * Israeli accessibility regulations (Equal Rights for Persons with Disabilities,
  * Service Accessibility Adjustments, reg. 35) require the statement to name an
  * accessibility coordinator with contact details and the date it was last updated.
- *
- * TODO before the pilot goes public: fill in the coordinator's name and contact.
+ * `statement.test.ts` fails if any of these are missing, so the page can't go out
+ * without them. Update `lastUpdated` whenever the statement changes.
  */
 export const ACCESSIBILITY_STATEMENT = {
-  lastUpdated: "2026-11-29",
+  lastUpdated: "2026-12-27",
   coordinator: {
-    name: "", // e.g. "Maya Cohen"
-    email: "", // e.g. "accessibility@sola.app"
+    name: "SOLA team",
+    email: "solaoutfits@gmail.com",
     phone: "", // optional
   },
 };

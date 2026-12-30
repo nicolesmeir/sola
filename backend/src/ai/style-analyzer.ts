@@ -5,6 +5,7 @@
  * Deployed environments refuse the fake (assertFakesAllowed in config.ts).
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { AiBudgetExhausted, guarded, type SpendGuard } from "./spend-guard.js";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { styleAnalysisOutput, toStyleSummary, type StyleSummary } from "../domain/style-summary.js";
 import { safeErrorSummary } from "../log.js";
@@ -41,7 +42,11 @@ export interface StyleAnalyzer {
 
 export function createClaudeStyleAnalyzer(
   apiKey: string,
-  { log = console.error, fetch }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch } = {},
+  {
+    log = console.error,
+    fetch,
+    spend,
+  }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch; spend?: SpendGuard } = {},
 ): StyleAnalyzer {
   // `fetch` is only passed by unit tests (a stub: no network, no cost).
   const client = new Anthropic({ apiKey, timeout: 150_000, maxRetries: 1, ...(fetch ? { fetch } : {}) });
@@ -49,15 +54,15 @@ export function createClaudeStyleAnalyzer(
     async analyze({ images, answers }) {
       let res;
       try {
-        res = await client.messages.create({
+        const params = {
           model: STYLE_MODEL,
           max_tokens: MAX_OUTPUT_TOKENS,
           system: STYLE_ANALYSIS_SYSTEM,
           // Opus 5.5 always thinks (adaptive); effort sets how much.
-          output_config: { effort: "medium", format: zodOutputFormat(styleAnalysisOutput) },
+          output_config: { effort: "medium" as const, format: zodOutputFormat(styleAnalysisOutput) },
           messages: [
             {
-              role: "user",
+              role: "user" as const,
               content: [
                 ...images.map((img) => ({
                   type: "image" as const,
@@ -67,8 +72,10 @@ export function createClaudeStyleAnalyzer(
               ],
             },
           ],
-        });
+        };
+        res = await guarded(spend, params, () => client.messages.create(params));
       } catch (err) {
+        if (err instanceof AiBudgetExhausted) throw err;
         const kind =
           err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError
             ? "API key rejected"
