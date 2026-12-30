@@ -6,20 +6,23 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 **Live dev version:** https://frontend-dev-34b96cab.up.railway.app (test data only; the server sleeps when idle, so the first load can take up to a minute while SOLA shows "Getting your atelier ready…")
 
-**Production:** not released yet. The production URL will be added here at release (planned for the final version, January 2027).
+**Production:** <production URL – added at release> (released on 31 December 2026)
 
 ## What a student can do
 
 1. **Sign up** with email and password.
 2. **Style questionnaire:** four quick questions, illustrated with SOLA's own line drawings: her everyday aesthetic, colours, fit and where she spends her week.
-3. **Inspiration:** upload 3 to 8 looks she loves. Claude turns them into a style analysis: her aesthetic, colour palette and outfit formulas (she can also skip this and analyze later).
-4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended, up to 100), several photos at a time. Claude suggests each piece's type, colours and name, and she can correct them in one tap.
+3. **Inspiration:** upload 3 to 8 looks she loves, and every one of them is analyzed. Claude turns them into a style analysis: her aesthetic, colour palette and outfit formulas (she can also skip this and analyze later).
+4. **Digital wardrobe:** photograph at least 5 pieces (10 recommended, up to 100), several photos at a time. Claude suggests each piece's type, colours and name, and she can correct them in one tap. Types include tops, bottoms, dresses, shoes, bags, accessories, Scarf, Trench Coat, Blazer and Jacket. If automatic recognition is unavailable, she picks them herself.
 5. **Review** her style and wardrobe, then **Start Styling**.
 6. **AI Stylist:** a chat where she describes the day ("classes, then dinner with friends") or taps an occasion chip. With her city added, SOLA checks the weather. She gets 1 to 3 outfit collages made only from her own photos, each with a short reason, and taps **Select outfit** on the one she wears.
-7. **My Wardrobe:** see, filter by type, add, edit and delete pieces (with a confirmation) at any time.
+7. **My Wardrobe:** see, **search**, filter by type, add, edit and delete pieces at any time. Deleting asks *"Delete this piece?"* first.
 8. **My Style:** see her style analysis (aesthetic, colour palette, outfit formulas), add or remove inspiration looks, edit her questionnaire answers without repeating onboarding, and reanalyze. After changes, the old analysis is marked out of date and the stylist follows her current answers.
 
-Photos stay private to each student's account. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://frontend-dev-34b96cab.up.railway.app/accessibility).
+9. **Give feedback:** a short anonymous survey (no name or email), from the account menu or after **Select outfit**.
+10. **Add to home screen:** SOLA can be added to a phone's home screen and opens like an app.
+
+Photos stay private to each student's account. The **[Privacy](https://frontend-dev-34b96cab.up.railway.app/privacy)** page (linked in every page's footer) explains what SOLA stores, what goes to Claude, and how to ask for a copy or deletion. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public accessibility statement: [dev](https://frontend-dev-34b96cab.up.railway.app/accessibility), production: `<production URL>/accessibility` (added at release).
 
 > **AI:** the deployed dev version uses the real Claude API, with daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
 
@@ -33,7 +36,7 @@ Photos stay private to each student's account. The site follows Israeli Standard
 | **AI Stylist** | **Weather by city** |
 | ![AI Stylist chat: what are we dressing for today? (the student's city is blurred)](docs/screenshots/05-stylist.jpg) | ![AI Stylist: add your city for the weather](docs/screenshots/06-weather-city.jpg) |
 | **My Style: AI style analysis** | |
-| ![My Style: your personal aesthetic, Polished Off-Duty Classics, with a style summary](docs/screenshots/07-my-style.jpg) | |
+| ![My Style: 3 of 8 inspiration looks, all of them in the analysis, and the personal aesthetic Polished Denim & Warm Classics with a style summary (the inspiration photos are blurred)](docs/screenshots/07-my-style.jpg) | |
 
 ## Tech stack
 
@@ -43,8 +46,8 @@ Photos stay private to each student's account. The site follows Israeli Standard
 | **Backend** (`backend/`) | Node 24 + TypeScript API with Hono. It's called only by the frontend's server code and is never public |
 | **Accounts** | Better Auth: email and password, 7-day sessions in `__Secure-`, HttpOnly, SameSite=Lax cookies, rate-limited sign-in and sign-up |
 | **Database** | Neon Postgres: separate `dev` and `production` branches, and a restricted runtime role that can't change the schema |
-| **Photo storage** | A private Railway Bucket. Photos are re-encoded without location data and shown through 10-minute links |
-| **AI** | Anthropic Claude: Opus 5.5 for style analysis and the stylist (with tools for wardrobe, style and weather), Haiku 5.5 for clothing tagging. Outputs are validated, with daily limits per student and overall |
+| **Photo storage** | A private Railway Bucket. Photos are re-encoded without location data and shown **only through SOLA's own address** (`/photos/…`), after checking the session and that the photo is hers. Browsers never contact the bucket |
+| **AI** | Anthropic Claude: **Opus 5.5** for the style analysis only; **Haiku 5.5** for clothing tagging and the stylist (with tools for wardrobe, style and weather). Outputs are validated, with daily limits per student and overall, and a total budget cap |
 | **Weather** | Open-Meteo forecasts and city search (only the city is used, never the exact location) |
 | **Hosting** | Railway: a public `frontend` and a private `backend` (private networking) per environment, `dev` ← `dev` and `production` ← `main` |
 | **Quality** | Vitest unit tests, Playwright E2E tests (desktop, mobile, axe WCAG AA), GitHub Actions CI, CodeQL and a secret scan |
