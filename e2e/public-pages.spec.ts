@@ -25,12 +25,18 @@ test.describe("welcome page", () => {
 });
 
 test.describe("search engines and link previews", () => {
-  test("the test site is hidden from search engines", async ({ page, request }) => {
-    await page.goto("/");
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  // Not indexed during the pilot, in any environment, unless production opts in with
+  // SEARCH_INDEXING=on (#87). This build sets no SEARCH_INDEXING.
+  test("SOLA is hidden from search engines by default", async ({ page, request }) => {
+    for (const path of ["/", "/login", "/privacy", "/accessibility"]) {
+      await page.goto(path);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+    }
     const robots = await request.get("/robots.txt");
     expect(robots.ok()).toBe(true);
-    expect(await robots.text()).toMatch(/Disallow: \/\s*$/m);
+    const text = await robots.text();
+    expect(text).toMatch(/Disallow: \/\s*$/m);
+    expect(text).not.toMatch(/^Allow:/im);
   });
 
   test("shared links get a title and description", async ({ page }) => {
