@@ -2,7 +2,10 @@
 
 How SOLA's parts connect, what runs where, and which way the data moves. For the step-by-step deployment runbook, see [DEPLOYMENT.md](DEPLOYMENT.md). For the checks that the live setup is still safe, see [SMOKE_CHECKS.md](SMOKE_CHECKS.md).
 
-**Status (2026-12-27):** only the **`dev`** environment is deployed. **`production`** is planned for the release (January 2027) and is drawn separately below.
+**Status (2026-12-30):** the **`dev`** environment is deployed. **`production`** is released on **31 December 2026**. It already exists as configuration, drawn separately below:
+- the private, empty bucket `sola-photos-prod`;
+- the backend and frontend settings and variables, staged in Railway;
+- the Neon `production` branch at migrations 0001–0007 (0008 and 0009 are applied at release).
 
 ## Overview (what runs on `dev` today)
 
@@ -40,7 +43,7 @@ flowchart LR
 |---|---|---|
 | `frontend` | Railway service, public domain (`https://frontend-dev-…up.railway.app` on `dev`) | Next.js pages, Server Actions, design, and the `/photos/…` route. No database access and no secrets. Sleeps when idle. |
 | `backend` | Railway service, **private networking only** | Hono API, Better Auth, data access, photo storage, AI calls. Before each deploy it runs the database migrations. Health check at `/health`. On `dev` it stays awake to avoid slow first visits. |
-| Photos | Railway Bucket `sola-photos`, private (`dev` only so far) | Keys like `wardrobe/{user_id}/{uuid}.jpg` and `inspiration/{user_id}/{uuid}.jpg`. Shown **only through SOLA's own address**, never through storage links (see [Photo delivery](#photo-delivery)). |
+| Photos | Railway Bucket `sola-photos` (`dev`) and `sola-photos-prod` (`production`, empty until release), both private | Keys like `wardrobe/{user_id}/{uuid}.jpg` and `inspiration/{user_id}/{uuid}.jpg`. Shown **only through SOLA's own address**, never through storage links (see [Photo delivery](#photo-delivery)). |
 | Database | Neon Postgres 18 (aws-us-east-2) | One branch per environment: `dev` (test data only) and `production` (real pilot students). Never mixed. |
 | AI | Anthropic API (server-side only) | **Opus 5.5** for the style analysis, **Haiku 5.5** for clothing tagging and the stylist (`AI_STYLIST_MODEL=claude-opus-5-5` switches the stylist back). Every call goes through the spend guard (see [AI spending](#ai-spending-daily-limits-and-a-total-cap)). CI and tests use a fake AI. |
 | Weather | Open-Meteo | Gets the city name she types (city search) and then only that city's coordinates (forecast), never her exact location. |
@@ -78,19 +81,24 @@ Every Claude call passes two independent safeguards in the backend, both stored 
 
 | Safeguard | Table | Limits (defaults) |
 |---|---|---|
-| **Daily limits**, reserved atomically before the call and refunded only on a technical failure | `ai_usage_daily` | per student per UTC day: 2 analyses, 40 tags, 8 outfit requests. Overall per day: 40 analyses (`AI_GLOBAL_DAILY_LIMIT`), 400 tags (`AI_TAG_GLOBAL_DAILY_LIMIT`), 60 outfit requests (`AI_OUTFIT_GLOBAL_DAILY_LIMIT`) |
-| **Total budget cap** (`backend/src/ai/spend-guard.ts`): reserve the call's worst-case cost under a lock, refuse it if the total would pass the cap, then settle it to the real cost from the token usage, or release it if no answer came back | `ai_spend` (no user data) | `AI_TOTAL_BUDGET_USD` = $4.35 (the $4.85 Anthropic balance minus a $0.50 reserve). Each environment has its own ledger, so the dev and production caps together must stay within the balance. |
+| **Daily limits**, reserved atomically before the call and refunded when no answer came back (a technical failure or a budget refusal) | `ai_usage_daily` | per student per UTC day: 2 analyses, 40 tags, 8 outfit requests. Overall per day, **code defaults**: 40 analyses (`AI_GLOBAL_DAILY_LIMIT`), 400 tags (`AI_TAG_GLOBAL_DAILY_LIMIT`), 60 outfit requests (`AI_OUTFIT_GLOBAL_DAILY_LIMIT`). **Production sets** 6 analyses, 300 tags and 150 outfit requests. |
+| **Total budget cap** (`backend/src/ai/spend-guard.ts`): reserve the call's worst-case cost under a lock, refuse it if the total would pass the cap, then settle it to the real cost from the token usage, or release it if no answer came back | `ai_spend` (no user data) | `AI_TOTAL_BUDGET_USD` per environment, each with its own ledger. Current split of the $3.47 Anthropic balance: **production $2.72**, **dev $0.25**, **$0.50 reserve** kept untouched. |
+
+A third limit sits outside SOLA: Anthropic's own **monthly workspace limits** (`sola_prod` $2, `Sola-dev` $1, reset on the 1st).
 
 ```mermaid
 flowchart LR
   req["AI request<br/>analysis, tag or outfits"] --> daily{"daily slot free?<br/>ai_usage_daily"}
   daily -->|no| limit["friendly limit message<br/>no call"]
-  daily -->|yes| cap{"worst case fits<br/>under the total cap?<br/>ai_spend"}
-  cap -->|no| budget["honest budget message<br/>daily slot given back"]
+  daily -->|yes| cap{"worst case fits<br/>under SOLA's cap?<br/>ai_spend"}
+  cap -->|"no (app-cap)"| budget["calm 'temporarily unavailable'<br/>message, daily slot refunded,<br/>reason only in the logs"]
   cap -->|yes| claudecall["Claude call"]
+  claudecall -->|"Anthropic spending limit<br/>(provider-limit)"| budget
   claudecall -->|answer| settled["settle to the real cost"]
   claudecall -->|technical failure| released["release the reservation<br/>refund the daily slot"]
 ```
+
+When a call is refused for money reasons, by SOLA's cap **or** by Anthropic's limit (#56, #78), students see a calm message, for example *"SOLA's AI stylist is temporarily unavailable. Your wardrobe and style preferences are safely saved. Please try again later."*. It never mentions budgets, amounts or providers. The daily slot is refunded, the reason (`app-cap` or `provider-limit`) appears only in the backend logs, and clothing tagging falls back to manual entry.
 
 Unchanged photos and answers reuse the saved style analysis (input hash) without a call. Without `ANTHROPIC_API_KEY`, the AI features are off and cost nothing.
 
@@ -103,27 +111,28 @@ flowchart LR
   subgraph deployed["Deployed today"]
     dev_env["Railway env dev<br/>frontend public + backend private<br/>+ bucket sola-photos<br/>+ Neon branch dev"]
   end
-  subgraph planned["Planned for the release"]
-    prod_env["Railway env production<br/>frontend + backend + its own bucket<br/>+ Neon branch production"]
+  subgraph planned["Released 31 Dec 2026 (configured today)"]
+    prod_env["Railway env production<br/>frontend + backend + bucket sola-photos-prod<br/>+ Neon branch production"]
   end
   smoke["GitHub Actions<br/>smoke checks on the live site"]
   dev_branch -->|"Railway auto-deploy"| dev_env
-  main_branch -.->|"release PR dev → main"| prod_env
+  main_branch -.->|"release PR dev → main<br/>(approved by a teammate)"| prod_env
   dev_env -->|"deploy succeeded"| smoke
   prod_env -.->|"add sola / production at release"| smoke
 ```
 
-| | `dev` (deployed) | `production` (planned) |
+| | `dev` (deployed) | `production` (released 31 December 2026) |
 |---|---|---|
 | Git branch | `dev`, auto-deploys after every merge | `main`, after the release PR from `dev` |
-| frontend | public domain `frontend-dev-34b96cab.up.railway.app` | today only an old pre-migration build: no domain, sleeping. At release: the current build and its own public HTTPS domain |
-| backend | deployed, private, stays awake | not added yet. At release: private, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
-| Photos | bucket `sola-photos` | its own private bucket, created at release |
-| Database | Neon branch `dev`, test data only | Neon branch `production` (exists), real pilot students only |
-| AI | live, own `ai_spend` ledger | own ledger, with a cap so dev + production stay within the Anthropic balance |
+| frontend | public domain `frontend-dev-34b96cab.up.railway.app` | settings and variables staged. At release: the current build and its own public HTTPS domain |
+| backend | deployed, private, stays awake | configured, deploys at release: private, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
+| Photos | bucket `sola-photos` | bucket `sola-photos-prod`: private, created empty on 27 December |
+| Database | Neon branch `dev`, test data only | Neon branch `production`, at migrations 0001–0007 (0008 and 0009 applied at release), real pilot students only |
+| AI | live, own `ai_spend` ledger, cap $0.25, Anthropic workspace `Sola-dev` ($1/month) | own ledger, cap $2.72, Anthropic workspace `sola_prod` ($2/month), daily limits 6 analyses, 150 outfit requests, 300 tags |
 | Smoke checks | run after every successful `dev` deploy | run on release day, then after every deploy |
 
 - Every change reaches `dev` and `main` only through pull requests, which CI checks first (lint, types, unit, build, E2E, security, CodeQL).
+- The release PR from `dev` into `main` also needs an **approving review from a teammate** (`main`'s ruleset).
 - Railway reports each deploy back to GitHub (the repository's **Deployments**).
 - The release steps and the security checks for `production` are in [DEPLOYMENT.md](DEPLOYMENT.md) (Step E).
 
@@ -135,6 +144,8 @@ flowchart LR
 | `sola_app` | the running backend (`DATABASE_URL`, pooled) | read and write rows only. It can't change the schema or read the metrics tables. |
 
 At startup the backend deletes the owner URL from its environment, and it refuses to start if `DATABASE_URL` isn't the restricted role (`backend/src/db/runtime-guard.ts`). Per-student isolation is enforced in the backend. Every query takes the user id from the verified session, and cross-account tests cover every repository.
+
+When a student asks for a copy of her data or to have it deleted, the team does it by hand in the Neon SQL Editor and the backend shell, following [DATA_REQUESTS.md](DATA_REQUESTS.md), until self-service deletion exists.
 
 ## One outfit request, step by step
 
