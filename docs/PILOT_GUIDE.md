@@ -2,9 +2,7 @@
 
 Thank you for trying SOLA! This short guide is for the students taking part in the pilot. Setup takes about 10–15 minutes, and after that each outfit takes about a minute.
 
-**Open SOLA:** https://frontend-dev-34b96cab.up.railway.app (pilot test version)
-
-> The final production address will replace this link when SOLA is released. Until then, please use the link above.
+**Open SOLA:** <production URL – added at release>
 
 SOLA works in the browser on your phone or computer. If it's been quiet for a while, the first load can take up to a minute while SOLA shows **"Getting your atelier ready…"**.
 
@@ -16,11 +14,13 @@ SOLA works in the browser on your phone or computer. If it's been quiet for a wh
 
 Tap **Sign up** and enter your **first name**, **email** and a **password** (at least 8 characters). There's no confirmation email: you go straight to setup. Next time, use **Log in** with the same email and password. You stay signed in for 7 days on that device.
 
+**Choose a password you'll remember.** If you're locked out, email the team (see *Something not working?*).
+
 ### Setup steps
 
 Setup always goes in this order, and each step unlocks the next. You can't skip ahead, but you can leave and come back: SOLA remembers where you stopped.
 
-1. **Style questionnaire:** four quick questions about your everyday aesthetic, colours, fit and where you spend your week. Pick everything that feels like you, then **Save & continue**.
+1. **Style questionnaire:** four quick questions about your everyday aesthetic, colours, fit and where you spend your week. For **aesthetic**, **colours** and **where you spend your week**, pick everything that fits you. For **fit**, pick **one** answer. Then tap **Save & continue**.
 2. **Inspiration:** upload **3 to 8** photos of looks you love (see *Choosing inspiration photos* below). Then tap **Analyze my style**, or **Continue without analysis for now** and analyze later from **My Style**.
 3. **Wardrobe:** add at least **5** pieces (see *Adding your clothes* below). **10 or more** gives SOLA much more to work with.
 4. **Review** what SOLA knows about you, then tap **Start Styling**.
@@ -41,8 +41,9 @@ Setup always goes in this order, and each step unlocks the next. You can't skip 
 
 - **One piece per photo**, laid flat or on a hanger.
 - Use soft, natural light and a plain background, with the whole piece in the frame.
-- SOLA suggests each piece's type, colours and name. **Check them and fix anything that's wrong**: tap the ✏️ on a piece. Correct types lead to better outfits.
-- If SOLA can't suggest a type (for example, the daily limit was reached), it asks you to choose the type yourself. It only takes a tap.
+- Every piece needs a **name**, a **type** and **at least one colour**. If one is missing, SOLA shows a message under that field (for example *"Please pick at least one color."*).
+- SOLA suggests each piece's type, colours and name. **Check them and fix anything that's wrong**: tap the ✏️ on a piece. Correct types lead to better outfits. Types include tops, bottoms, dresses, shoes, bags, accessories, **Scarf**, **Trench Coat**, **Blazer** and **Jacket**.
+- If SOLA can't suggest them (for example, the daily limit was reached), you fill them in yourself. When automatic recognition can't help, SOLA says: *"Automatic clothing recognition is temporarily unavailable. You can still add your piece manually by selecting its name, type and colors."*
 
 ## 2. Get dressed with the AI Stylist
 
@@ -59,7 +60,7 @@ If SOLA says something is missing (for example, no shoes in your wardrobe), add 
 
 ## 3. Keep it up to date
 
-- **My Wardrobe:** add new pieces, filter by type, and edit or delete pieces any time.
+- **My Wardrobe:** add new pieces, **search** by name, type or colour, filter by type, and edit or delete pieces any time. Deleting asks *"Delete this piece?"* first, so nothing goes by accident.
 - **My Style:** see your aesthetic, colour palette and outfit formulas, add or remove inspiration photos, and edit your questionnaire answers. After changes, tap **Reanalyze my style** to refresh your profile.
 
 ## Daily limits and the AI budget
@@ -79,8 +80,9 @@ SOLA's AI costs money for every request, so the pilot has a small daily budget. 
 **When a limit is reached:**
 
 - **Outfits:** SOLA says *"You've reached today's 8 outfit requests"* (your limit) or *"SOLA has reached today's outfit limit"* (the shared budget). Your wardrobe and style are safe. Come back tomorrow.
-- **Style analysis:** you'll see a similar message. SOLA keeps styling you from your last analysis or your questionnaire answers.
+- **Style analysis:** SOLA says *"You've used today's 2 style analyses. Please try again tomorrow."* (your limit) or *"SOLA has reached today's style analysis limit. Please try again tomorrow."* (the shared budget). SOLA keeps styling you from your last analysis or your questionnaire answers.
 - **Clothing suggestions:** you can still add pieces. Just choose each piece's type yourself.
+- **The AI is temporarily unavailable:** sometimes SOLA's AI can't be used for a while (for example, when the pilot's AI budget is used up). You'll see *"SOLA's AI stylist is temporarily unavailable. Your wardrobe and style preferences are safely saved. Please try again later."*, or for the analysis *"SOLA's style analysis is temporarily unavailable. Your looks and style preferences are safely saved. Please try again later."* The request isn't counted, and nothing is lost. You can still add clothes by filling in their details yourself.
 - If SOLA fails for a technical reason (not a limit), the request isn't counted. Wait a moment and try again.
 
 All limits reset at **midnight UTC** (2 am Israel time in winter).
@@ -90,6 +92,8 @@ All limits reset at **midnight UTC** (2 am Israel time in winter).
 - Your photos are private to your account and are never shown to other students or used for their outfits.
 - To analyze your style or suggest a piece's type, SOLA sends that photo to Anthropic, our AI provider (Claude).
 - To create outfits, SOLA sends your message, your pieces' names, types and colours (**not your photos**), your style answers and summary, and your city's weather.
+- The **Privacy** page (link in the footer of every page, `/privacy`) explains all of this in full.
+- To get a copy of your data or have your account deleted, email **solaoutfits@gmail.com** from the email address you signed up with. The team handles the request.
 
 ## During the test week
 
@@ -97,11 +101,12 @@ Please try to:
 
 - Finish setup with **at least 10 pieces**.
 - Use SOLA to choose an outfit on **3 or more days** during the week, and tap **Select outfit** each time.
-- At the end of the week, fill in the short satisfaction survey we'll send you.
+- Tell us how it went in the short survey **in the app**: tap **Give feedback** in the account menu (your initial, top right), or the **Share your feedback** link that appears after you tap **Select outfit**. It takes about 2 minutes and it's anonymous: no name or email.
 
 ## Something not working?
 
 - **A page is blank or slow:** wait up to a minute (the server may be waking up), then refresh.
 - **"Come back tomorrow":** a daily limit was reached (see *Daily limits and the AI budget*).
 - **A piece has the wrong type or colour:** fix it with ✏️ in **My Wardrobe**.
-- **Anything else:** contact the SOLA team. Tell us which page you were on and what happened, and send a screenshot if you can.
+- **Locked out of your account:** email the team (below).
+- **Anything else:** email the SOLA team at **solaoutfits@gmail.com**. Tell us which page you were on and what happened, and send a screenshot if you can.
