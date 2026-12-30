@@ -59,6 +59,7 @@ Every change is **scoped to one environment**. Several Railway operations (conne
 | backend | `PORT` | `4000` |
 | backend | `NODE_ENV` | `production` |
 | frontend | `BACKEND_URL` | `http://${{backend.RAILWAY_PRIVATE_DOMAIN}}:${{backend.PORT}}` |
+| frontend | `SEARCH_INDEXING` | **not set** during the pilot (no environment is indexed). Only after the pilot: `on` in production lets search engines index it (read at build time, so redeploy). |
 | backend | `BUCKET_ENDPOINT`, `BUCKET_REGION`, `BUCKET_NAME`, `BUCKET_ACCESS_KEY_ID`, `BUCKET_SECRET_ACCESS_KEY` | reference variables to that environment's **private** bucket: `${{sola-photos.ENDPOINT}}`, `${{sola-photos.REGION}}`, `${{sola-photos.BUCKET}}`, `${{sola-photos.ACCESS_KEY_ID}}`, `${{sola-photos.SECRET_ACCESS_KEY}}`. Required: a deployed backend refuses to start without them |
 | backend | `ANTHROPIC_API_KEY` | optional. Without it, style analysis is **off** (503, no cost). Key from an Anthropic workspace **with a monthly spend limit**; set with `--stdin` only after the user approves spending |
 | backend | `AI_GLOBAL_DAILY_LIMIT` | optional, default `40` analyses/day for all students together (each student also gets 2/day) |
@@ -101,7 +102,7 @@ After every merge into `dev`, and at every production deploy:
 1. Note the expected commit, i.e. the head of the branch the environment deploys from (`git rev-parse origin/dev` or `origin/main`).
 2. For **each** service (`frontend` and `backend`), open its latest deployment and compare its commit with the expected one. In the dashboard: service → Deployments, the commit under the newest entry. Via MCP: `list-deployments`, `meta.commitHash`.
 3. A `SUCCESS` on an older commit, or a `SKIPPED` for a push that included code, means the code wasn't deployed. Redeploy that exact commit (dashboard: ⋮ → Redeploy, or "Deploy latest commit"; MCP: `redeploy` with `commitSha`), then check again.
-4. Only then run the smoke and security checks, and for production also confirm `robots.txt` matches the environment (indexed only in production, once PR #51 is merged).
+4. Only then run the smoke and security checks, and for production also confirm SOLA is **not indexed during the pilot**: `robots.txt` says `Disallow: /` and pages say `noindex, nofollow`, in every environment, production included. `SEARCH_INDEXING` must stay unset (#87).
 
 ## Seeing the services in the dashboard
 railway.com → **Projects** → **sola** → environment switcher at the top → **dev**. The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.

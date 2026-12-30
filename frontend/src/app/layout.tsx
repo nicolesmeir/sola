@@ -18,6 +18,7 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = siteMetadata({
   environment: process.env.RAILWAY_ENVIRONMENT_NAME,
+  searchIndexing: process.env.SEARCH_INDEXING,
   publicDomain: process.env.RAILWAY_PUBLIC_DOMAIN,
 });
 
