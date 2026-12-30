@@ -102,12 +102,12 @@ test("My Wardrobe: a save or delete that fails shows its error and no success to
   await other.close();
 
   await dialogOf(page).getByRole("button", { name: "Save" }).click();
-  await expect(dialogOf(page).getByRole("alert")).toBeVisible();
+  await expect(dialogOf(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible(); // the non-empty one
   await expect(dialogOf(page)).toBeVisible();
   await expect(page.getByText("Piece saved")).toHaveCount(0);
 
   await deleteIn(page);
-  await expect(dialogOf(page).getByRole("alert")).toBeVisible();
+  await expect(dialogOf(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible(); // the non-empty one
   await expect(dialogOf(page)).toBeVisible();
   await expect(page.getByText("Piece deleted")).toHaveCount(0);
 });
