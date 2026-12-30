@@ -52,7 +52,7 @@ describe("siteMetadata", () => {
   it("keeps link previews the same whether indexed or not", () => {
     const hidden = siteMetadata({ environment: "production", publicDomain: "sola.example.app" });
     const indexed = siteMetadata({ environment: "production", searchIndexing: "on", publicDomain: "sola.example.app" });
-    expect(hidden.metadataBase?.href).toBe("https://sola.example.app/");
+    expect(String(hidden.metadataBase)).toBe("https://sola.example.app/");
     expect(hidden.openGraph).toEqual(indexed.openGraph);
     expect(hidden.openGraph?.url).toBe("/");
     expect(hidden.openGraph?.title).toBe("SOLA — Smart Outfit & Look Assistant");
