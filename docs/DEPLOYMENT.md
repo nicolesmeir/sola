@@ -1,5 +1,7 @@
 # Deploying SOLA on Railway
 
+> How the services, Neon and the AI connect (with diagrams): [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Railway project **`sola`** (renamed from `virtuous-compassion` on 2026-12-20). Two environments, two services each:
 
 | | `production` | `dev` |
