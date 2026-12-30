@@ -22,6 +22,7 @@ import {
   type WardrobeItem,
   type WardrobeView,
 } from "@/lib/wardrobe/options";
+import { COLOR_LIMIT_NOTICE, tapColor } from "@/lib/wardrobe/color-picker";
 import { withTimeout } from "@/lib/wardrobe/request-timeout";
 import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
 
@@ -354,7 +355,7 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
 
       {editing && (
         <EditDialog
-          key={editing.id} // a fresh dialog (and no pending delete question) for each piece
+          key={editing.id} // a fresh dialog for each piece: no color notice, edits or pending delete question carried over
           item={editing}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
@@ -397,6 +398,8 @@ function EditDialog({
 }) {
   const [category, setCategory] = useState<Category | null>(item.category);
   const [colors, setColors] = useState<Color[]>(item.colors);
+  // Shown when she taps a 4th color; gone as soon as she unpicks one (or closes the dialog).
+  const [colorLimit, setColorLimit] = useState(false);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
   // Field messages appear after the first Save, and each one goes away as soon as that field is filled.
@@ -422,7 +425,9 @@ function EditDialog({
   };
 
   function toggleColor(c: Color) {
-    setColors((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : cur.length < 3 ? [...cur, c] : cur));
+    const next = tapColor(colors, c);
+    setColors(next.colors);
+    setColorLimit(next.atLimit);
   }
 
   /**
@@ -581,6 +586,10 @@ function EditDialog({
             ))}
           </div>
           <FieldError id="edit-colors-error" show={missing.includes("colors")} message={PIECE_FIELD_ERRORS.colors} />
+          {/* Always on the page, so the message is announced when it appears. */}
+          <p role="status" className="mt-2 text-body-sm text-on-surface-variant empty:mt-0">
+            {colorLimit && COLOR_LIMIT_NOTICE}
+          </p>
         </fieldset>
 
         {error && (

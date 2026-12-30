@@ -115,6 +115,10 @@ test("My Wardrobe: a save or delete that fails shows its error and no success to
 test("My Wardrobe on a phone: the notification stays clear of the Accessibility statement link and the back-to-top button; desktop keeps its place", async ({ page, isMobile }) => {
   await withTwoPieces(page);
   await page.goto("/wardrobe");
+  // Wait until the page reacts: photos chosen before its code has loaded are silently ignored.
+  await page.getByRole("button", { name: "Top (1)" }).click();
+  await expect(page.getByRole("button", { name: "Top (1)" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "All (2)" }).click();
   // Four more pieces (fake tagger), so the page scrolls far enough for the back-to-top button.
   const more = await Promise.all(
     ["#1f1e1d", "#e9dcc3", "#c8a27a", "#6b4a33"].map(async (background, i) => ({
