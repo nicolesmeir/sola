@@ -54,7 +54,8 @@ export const STYLIST_COPY = {
   userLimit: `You've reached today's ${USER_DAILY_OUTFIT_REQUESTS} outfit requests. Please come back tomorrow.`,
   globalLimit: "SOLA has reached today's outfit limit. Please come back tomorrow.",
   unavailable: "I couldn't put together outfits right now. Please try again in a moment.",
-  budget: "SOLA's AI budget for this pilot has been used up, so I can't create new outfits right now. Your wardrobe and style are saved.",
+  // Money-related refusals (SOLA's cap or Anthropic's limit): the reason stays in the logs.
+  budget: "SOLA's AI stylist is temporarily unavailable. Your wardrobe and style preferences are safely saved. Please try again later.",
   refused: "I can't help with that request, but I'd love to style you for your day.",
   noValid: "I couldn't put together a complete look from your wardrobe for that. Try describing it differently, or add a few more pieces.",
 } as const;
@@ -74,7 +75,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** Turns the wardrobe's missing pieces into a friendly sentence. */
 function missingMessage(missing: readonly Category[]): string {
-  const words: Record<Category, string> = { top: "a top", bottom: "a bottom", dress: "a dress", outerwear: "a jacket or coat", shoes: "shoes", bag: "a bag", accessory: "an accessory" };
+  const words: Record<Category, string> = { top: "a top", bottom: "a bottom", dress: "a dress", outerwear: "a jacket or coat", trench_coat: "a trench coat", blazer: "a blazer", jacket: "a jacket", shoes: "shoes", bag: "a bag", accessory: "an accessory", scarf: "a scarf" };
   const list = missing.map((m) => words[m]);
   const joined = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
   return `To complete your outfits I need ${joined} in your wardrobe. Add them in My Wardrobe and ask me again.`;
@@ -156,7 +157,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
           style: {
             answers: style?.questionnaire ?? {},
             summary: style?.summary ?? null,
-            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.selected, style.questionnaire),
+            summaryUpToDate: !!style?.summary && style.summaryHash === styleInputHash(style.analyzed, style.questionnaire),
           },
           location: await getLocation(db, userId),
           weather,

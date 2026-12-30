@@ -65,6 +65,12 @@ describe("STYLIST_SYSTEM", () => {
     for (const tool of ["get_wardrobe", "get_style_profile", "get_weather"]) expect(STYLIST_SYSTEM).toContain(`- ${tool}:`);
   });
 
+  it("may add outerwear, a trench coat, a blazer or a jacket, a scarf, a bag or accessories, but none makes an outfit complete", () => {
+    expect(STYLIST_SYSTEM).toContain("Add outerwear, a trench coat, a blazer or a jacket, a scarf, a bag or accessories when they help (cold, rain, the occasion).");
+    expect(STYLIST_SYSTEM).toContain("Outerwear, trench coats, blazers and jackets are optional layers: they never replace a top, a bottom, a dress or shoes.");
+    expect(STYLIST_SYSTEM).toContain("a top and a bottom, or a dress, plus shoes if she owns any");
+  });
+
   it("makes no comments on bodies or appearance", () => {
     expect(STYLIST_SYSTEM).toContain("No comments on bodies or appearance");
   });
