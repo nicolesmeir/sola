@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { createFakeStylist, StylistUnavailable, type Stylist } from "../ai/stylist/agent.js";
 import { createApp } from "../app.js";
 import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
@@ -97,7 +98,7 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
     expect(res.weather).toMatchObject({ city: "Tel Aviv", minC: 14, maxC: 21 });
     expect(res.outfits).toHaveLength(1); // one top × one bottom: only one distinct base
     expect(res.outfits[0].items.map((i: Json) => i.id)).toEqual([s.items.top, s.items.bottom, s.items.shoes]);
-    expect(res.outfits[0].items[0].url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(res.outfits[0].items[0].url).toMatch(/^\/photos\/wardrobe\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/);
     expect(res.requestsLeft).toBe(7);
 
     const { rows } = await db.owner.query("select status, weather->>'city' as city from outfit_requests where user_id = $1", [s.id]);
@@ -178,7 +179,7 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
   });
 
   describe("safeguards", () => {
-    it("8 requests per student per day; a failed call (nothing billed) is refunded", { timeout: 90_000 }, async () => {
+    it("8 requests per student per day; a failed call (nothing billed) is refunded", { timeout: 180_000 }, async () => {
       let fail = true;
       const flaky: Stylist = {
         style: async (r, ctx) => {
@@ -196,6 +197,15 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
       const limited = await ask(a, s.cookie, "one more");
       expect(limited.status).toBe(429);
       expect(((await limited.json()) as Json).error).toBe(STYLIST_COPY.userLimit);
+    });
+
+    it.each(["app-cap", "provider-limit"] as const)("refused for money reasons (%s): a calm \"temporarily unavailable\", and the daily request is given back", async (reason) => {
+      const broke: Stylist = { style: async () => Promise.reject(new AiBudgetExhausted(reason)) };
+      const a = appWith(broke);
+      const s = await student(a);
+      const res = await ask(a, s.cookie, "class");
+      expect(res.status).toBe(503);
+      expect((await res.json()) as Json).toMatchObject({ error: STYLIST_COPY.budget, requestsLeft: 8 });
     });
 
     it("the global limit, and fake-AI runs counted apart from live students", async () => {

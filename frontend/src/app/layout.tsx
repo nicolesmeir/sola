@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import Link from "next/link";
+import { siteMetadata } from "@/lib/app/seo";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -15,11 +16,10 @@ const jakarta = Plus_Jakarta_Sans({
   weight: ["300", "400", "500", "600"],
 });
 
-export const metadata: Metadata = {
-  title: "SOLA — Smart Outfit & Look Assistant",
-  description:
-    "SOLA — your personal AI stylist, creating outfits from clothes you already own.",
-};
+export const metadata: Metadata = siteMetadata({
+  environment: process.env.RAILWAY_ENVIRONMENT_NAME,
+  publicDomain: process.env.RAILWAY_PUBLIC_DOMAIN,
+});
 
 export const viewport: Viewport = {
   themeColor: "#fbf9f6",
@@ -50,9 +50,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </a>
         {children}
         <footer className="px-margin-mobile py-6 text-center text-body-sm text-on-surface-variant lg:px-margin">
-          <Link href="/accessibility" className="underline underline-offset-[3px] hover:text-blush-deep">
-            Accessibility statement
-          </Link>
+          <nav aria-label="Site information" className="flex justify-center gap-6">
+            <Link href="/accessibility" className="underline underline-offset-[3px] hover:text-blush-deep">
+              Accessibility statement
+            </Link>
+            <Link href="/privacy" className="underline underline-offset-[3px] hover:text-blush-deep">
+              Privacy
+            </Link>
+          </nav>
         </footer>
       </body>
     </html>

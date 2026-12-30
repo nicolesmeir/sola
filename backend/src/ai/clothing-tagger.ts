@@ -4,10 +4,23 @@
  * Tests and local E2E use createFakeClothingTagger(); deployed backends refuse the fake.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { AiBudgetExhausted, guarded, type SpendGuard } from "./spend-guard.js";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import sharp from "sharp";
 import { z } from "zod";
-import { CATEGORIES, COLORS, MAX_ITEM_COLORS, MAX_ITEM_NAME, type Category, type Color } from "../domain/wardrobe.js";
+import {
+  CATEGORIES,
+  COLORS,
+  isAccessoryName,
+  isBlazerName,
+  isJacketName,
+  isScarfName,
+  isTrenchCoatName,
+  MAX_ITEM_COLORS,
+  MAX_ITEM_NAME,
+  type Category,
+  type Color,
+} from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
 import { CLOTHING_TAGGING_SYSTEM, CLOTHING_TAGGING_USER, TAGGING_PROMPT_VERSION } from "./prompts/clothing-tagging.js";
 
@@ -33,37 +46,61 @@ export interface ClothingTagger {
   tag(image: Buffer): Promise<TagResult>;
 }
 
-/** Keeps only what SOLA can store: known colors, no duplicates, a trimmed name. */
+/**
+ * Keeps only what SOLA can store: known colors, no duplicates, a trimmed name. Watches,
+ * bracelets, rings, necklaces/chains and hats/caps always get the "accessory" type; scarves,
+ * shawls and wraps the "scarf" type; trench coats "trench_coat", blazers "blazer" and jackets
+ * "jacket", whatever type the model picked (checked in that order). Only AI suggestions pass
+ * through here: a student's own edit (PATCH /api/wardrobe/:id) is saved exactly as she chose it.
+ */
 export function cleanTags(out: z.infer<typeof taggingOutput>): ClothingTags {
   const colors = [...new Set(out.colors)].slice(0, MAX_ITEM_COLORS);
-  return { category: out.category, colors, name: out.name.trim().replace(/\s+/g, " ").slice(0, MAX_ITEM_NAME) };
+  const name = out.name.trim().replace(/\s+/g, " ").slice(0, MAX_ITEM_NAME);
+  const category: Category = isAccessoryName(name)
+    ? "accessory"
+    : isScarfName(name)
+      ? "scarf"
+      : isTrenchCoatName(name)
+        ? "trench_coat"
+        : isBlazerName(name)
+          ? "blazer"
+          : isJacketName(name)
+            ? "jacket"
+            : out.category;
+  return { category, colors, name };
 }
 
 export function createClaudeClothingTagger(
   apiKey: string,
-  { log = console.error, fetch }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch } = {},
+  {
+    log = console.error,
+    fetch,
+    spend,
+  }: { log?: (msg: string) => void; fetch?: typeof globalThis.fetch; spend?: SpendGuard } = {},
 ): ClothingTagger {
   const client = new Anthropic({ apiKey, timeout: 30_000, maxRetries: 1, ...(fetch ? { fetch } : {}) });
   return {
     async tag(image) {
       let res;
       try {
-        res = await client.messages.create({
+        const params = {
           model: TAGGING_MODEL,
           max_tokens: MAX_OUTPUT_TOKENS,
           system: CLOTHING_TAGGING_SYSTEM,
-          output_config: { effort: "low", format: zodOutputFormat(taggingOutput) },
+          output_config: { effort: "low" as const, format: zodOutputFormat(taggingOutput) },
           messages: [
             {
-              role: "user",
+              role: "user" as const,
               content: [
-                { type: "image", source: { type: "base64", media_type: "image/jpeg", data: image.toString("base64") } },
-                { type: "text", text: CLOTHING_TAGGING_USER },
+                { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: image.toString("base64") } },
+                { type: "text" as const, text: CLOTHING_TAGGING_USER },
               ],
             },
           ],
-        });
+        };
+        res = await guarded(spend, params, () => client.messages.create(params));
       } catch (err) {
+        if (err instanceof AiBudgetExhausted) throw err;
         log(`[ai] clothing tagging failed: ${safeErrorSummary(err)}`);
         throw new TaggingUnavailable("request failed");
       }
@@ -93,7 +130,7 @@ const FAKE_BY_COLOR: { rgb: [number, number, number]; category: Category; color:
   { rgb: [54, 57, 59], category: "bottom", color: "grey", name: "Charcoal wide-leg trousers" },
   { rgb: [31, 30, 29], category: "shoes", color: "black", name: "Black loafers" },
   { rgb: [233, 220, 195], category: "dress", color: "beige", name: "Champagne slip dress" },
-  { rgb: [200, 162, 122], category: "outerwear", color: "camel", name: "Camel trench coat" },
+  { rgb: [200, 162, 122], category: "trench_coat", color: "camel", name: "Camel trench coat" },
   { rgb: [107, 74, 51], category: "bag", color: "brown", name: "Brown leather tote" },
   { rgb: [201, 164, 92], category: "accessory", color: "gold", name: "Gold hoop earrings" },
 ];
