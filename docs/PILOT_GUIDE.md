@@ -14,7 +14,7 @@ SOLA works in the browser on your phone or computer. If it's been quiet for a wh
 
 Tap **Sign up** and enter your **first name**, **email** and a **password** (at least 8 characters). There's no confirmation email: you go straight to setup. Next time, use **Log in** with the same email and password. You stay signed in for 7 days on that device.
 
-**Choose a password you'll remember.** If you're locked out, email the team (see *Something not working?*).
+Please choose a password you can remember and store it securely. Password recovery is not currently available during the pilot. If you experience difficulties accessing your account, contact us at solaoutfits@gmail.com.
 
 ### Setup steps
 
@@ -108,5 +108,5 @@ Please try to:
 - **A page is blank or slow:** wait up to a minute (the server may be waking up), then refresh.
 - **"Come back tomorrow":** a daily limit was reached (see *Daily limits and the AI budget*).
 - **A piece has the wrong type or colour:** fix it with ✏️ in **My Wardrobe**.
-- **Locked out of your account:** email the team (below).
+- **Can't log in:** password recovery isn't available during the pilot. Contact us at **solaoutfits@gmail.com**.
 - **Anything else:** email the SOLA team at **solaoutfits@gmail.com**. Tell us which page you were on and what happened, and send a screenshot if you can.
