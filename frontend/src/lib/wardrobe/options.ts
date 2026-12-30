@@ -81,6 +81,23 @@ export function varietyHint(missing: readonly ("top" | "bottom" | "shoes")[]): s
   return `Add ${joined}${dress} so SOLA can put together complete outfits.`;
 }
 
+/** What the edit dialog asks for before saving, one friendly message per field. */
+export const PIECE_FIELD_ERRORS = {
+  name: "Please add a name for this piece.",
+  type: "Please choose a type.",
+  colors: "Please pick at least one color.",
+} as const;
+export type PieceField = keyof typeof PIECE_FIELD_ERRORS;
+
+/** The fields still missing in the edit dialog, in on-screen order (name, type, colors). */
+export function missingPieceFields(p: { name: string; category: Category | null; colors: readonly unknown[] }): PieceField[] {
+  const missing: PieceField[] = [];
+  if (!p.name.trim()) missing.push("name");
+  if (!p.category) missing.push("type");
+  if (p.colors.length === 0) missing.push("colors");
+  return missing;
+}
+
 /** The card title: the piece's name, or its type, or a prompt to choose one. */
 export const itemTitle = (i: Pick<WardrobeItem, "name" | "category">) =>
   i.name || (i.category ? CATEGORY_NAMES[i.category] : "New piece");

@@ -15,6 +15,8 @@ import {
   colorLabel,
   itemTitle,
   missingForOutfits,
+  missingPieceFields,
+  PIECE_FIELD_ERRORS,
   varietyHint,
   type Color,
   type WardrobeItem,
@@ -370,7 +372,9 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       )}
 
       {/* Always on the page (empty when quiet) so the message is announced when it appears. */}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
+      {/* On phones it sits above the back-to-top button (5rem up, 44px tall) and so clear of the
+          footer's Accessibility statement link and the bottom navigation; desktop is unchanged. */}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8">
         {toast && (
           <p key={toast.id} className="rounded-full bg-primary-container px-5 py-2.5 text-body-sm text-white shadow-lg">
             {toast.text}
@@ -398,6 +402,9 @@ function EditDialog({
   const [colorLimit, setColorLimit] = useState(false);
   const [name, setName] = useState(item.name);
   const [error, setError] = useState<string | null>(null);
+  // Field messages appear after the first Save, and each one goes away as soon as that field is filled.
+  const [triedSave, setTriedSave] = useState(false);
+  const missing = triedSave ? missingPieceFields({ name, category, colors }) : [];
   // What's in flight: Save shows "Saving…" only for a save, and every action waits for it.
   const [pending, setPending] = useState<"save" | "delete" | null>(null);
   const isSaving = pending === "save";
@@ -407,6 +414,9 @@ function EditDialog({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLFieldSetElement>(null);
+  const colorsRef = useRef<HTMLFieldSetElement>(null);
 
   // Native modal dialog: focus trap, Esc to close, backdrop.
   const open = (el: HTMLDialogElement | null) => {
@@ -441,8 +451,17 @@ function EditDialog({
 
   async function save() {
     if (inFlight.current) return;
-    if (!category) return setError("Please choose a type.");
-    if (!colors.length) return setError("Please choose at least one color.");
+    setError(null);
+    // Save and Enter in Name both land here, so both show the same per-field messages.
+    const stillMissing = missingPieceFields({ name, category, colors });
+    if (stillMissing.length || !category) {
+      setTriedSave(true);
+      // Take her to the first field that needs her (name, then type, then colors).
+      const first = { name: nameRef, type: typeRef, colors: colorsRef }[stillMissing[0] ?? "type"].current;
+      if (first instanceof HTMLInputElement) first.focus();
+      else first?.querySelector<HTMLButtonElement>("button")?.focus();
+      return;
+    }
     await once("save", async () => {
       const res = await withTimeout(updatePiece(item.id, { category, colors, name: name.trim() }));
       if ("error" in res) setError(res.error);
@@ -501,6 +520,7 @@ function EditDialog({
         <label className="mt-6 block">
           <span className="label-caps text-on-surface-variant">Name</span>
           <input
+            ref={nameRef}
             value={name}
             maxLength={60}
             onChange={(e) => setName(e.target.value)}
@@ -511,11 +531,16 @@ function EditDialog({
               void save();
             }}
             placeholder="e.g. Cream ribbed sweater"
-            className="mt-2 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-4 py-3 text-body-md outline-none focus:border-blush-deep"
+            aria-invalid={missing.includes("name") || undefined}
+            aria-describedby={missing.includes("name") ? "edit-name-error" : undefined}
+            className={`mt-2 w-full rounded-lg border bg-surface-container-lowest px-4 py-3 text-body-md outline-none ${
+              missing.includes("name") ? "border-error" : "border-outline-variant focus:border-blush-deep"
+            }`}
           />
         </label>
+        <FieldError id="edit-name-error" show={missing.includes("name")} message={PIECE_FIELD_ERRORS.name} />
 
-        <fieldset className="mt-6">
+        <fieldset ref={typeRef} className="mt-6" aria-describedby={missing.includes("type") ? "edit-type-error" : undefined}>
           <legend className="label-caps text-on-surface-variant">Type</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (
@@ -533,9 +558,10 @@ function EditDialog({
               </button>
             ))}
           </div>
+          <FieldError id="edit-type-error" show={missing.includes("type")} message={PIECE_FIELD_ERRORS.type} />
         </fieldset>
 
-        <fieldset className="mt-6">
+        <fieldset ref={colorsRef} className="mt-6" aria-describedby={missing.includes("colors") ? "edit-colors-error" : undefined}>
           <legend className="label-caps text-on-surface-variant">
             Colors (up to 3)
             {/* Seen as "1/3"; heard via the live line below, so the group's name stays the same. */}
@@ -559,6 +585,7 @@ function EditDialog({
               </button>
             ))}
           </div>
+          <FieldError id="edit-colors-error" show={missing.includes("colors")} message={PIECE_FIELD_ERRORS.colors} />
           {/* Always on the page, so the message is announced when it appears. */}
           <p role="status" className="mt-2 text-body-sm text-on-surface-variant empty:mt-0">
             {colorLimit && COLOR_LIMIT_NOTICE}
@@ -626,5 +653,14 @@ function EditDialog({
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** A short message under one field of the edit dialog, announced politely when it appears. */
+function FieldError({ id, show, message }: { id: string; show: boolean; message: string }) {
+  return (
+    <p id={id} role="alert" aria-live="polite" className="mt-2 text-body-sm text-error empty:mt-0">
+      {show && message}
+    </p>
   );
 }

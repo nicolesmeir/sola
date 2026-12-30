@@ -102,12 +102,62 @@ test("My Wardrobe: a save or delete that fails shows its error and no success to
   await other.close();
 
   await dialogOf(page).getByRole("button", { name: "Save" }).click();
-  await expect(dialogOf(page).getByRole("alert")).toBeVisible();
+  await expect(dialogOf(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible(); // the non-empty one
   await expect(dialogOf(page)).toBeVisible();
   await expect(page.getByText("Piece saved")).toHaveCount(0);
 
   await deleteIn(page);
-  await expect(dialogOf(page).getByRole("alert")).toBeVisible();
+  await expect(dialogOf(page).getByRole("alert").filter({ hasText: /\S/ })).toBeVisible(); // the non-empty one
   await expect(dialogOf(page)).toBeVisible();
   await expect(page.getByText("Piece deleted")).toHaveCount(0);
+});
+
+test("My Wardrobe on a phone: the notification stays clear of the Accessibility statement link and the back-to-top button; desktop keeps its place", async ({ page, isMobile }) => {
+  await withTwoPieces(page);
+  await page.goto("/wardrobe");
+  // Four more pieces (fake tagger), so the page scrolls far enough for the back-to-top button.
+  const more = await Promise.all(
+    ["#1f1e1d", "#e9dcc3", "#c8a27a", "#6b4a33"].map(async (background, i) => ({
+      name: `more-${i + 1}.jpg`,
+      mimeType: "image/jpeg",
+      buffer: await sharp({ create: { width: 900, height: 1200, channels: 3, background } }).jpeg().toBuffer(),
+    })),
+  );
+  await page.locator("#wardrobe-files").setInputFiles(more);
+  await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(6, { timeout: 60_000 }); // slow under full-suite load
+  // A controllable clock, so the 2.5-second notification can't fade while it's being measured.
+  await page.clock.install();
+  await page.goto("/wardrobe");
+  await page.getByRole("button", { name: "Edit Cream knit sweater" }).click();
+  await dialogOf(page).getByRole("button", { name: "Save" }).click();
+  await expect(dialogOf(page)).toBeHidden();
+  const pill = toast(page, "Piece saved").locator("p");
+  await expect(pill).toBeVisible();
+
+  const viewport = page.viewportSize()!;
+  const box = (await pill.boundingBox())!;
+  if (!isMobile) {
+    // Desktop unchanged: 2rem (32 px) above the bottom edge.
+    expect(viewport.height - (box.y + box.height)).toBeCloseTo(32, 0);
+    return;
+  }
+
+  // At the very bottom of the page, where the footer link is on screen and the back-to-top button shows.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const link = page.getByRole("link", { name: "Accessibility statement" });
+  const backToTop = page.getByRole("button", { name: "Back to top" });
+  await expect(link).toBeInViewport();
+  await expect(backToTop).toBeVisible();
+  await expect(pill).toBeVisible();
+
+  type Box = { x: number; y: number; width: number; height: number };
+  const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const toastBox = (await pill.boundingBox())!;
+  for (const [what, other] of [["Accessibility statement link", link], ["back-to-top button", backToTop]] as const) {
+    const otherBox = (await other.boundingBox())!;
+    expect(overlaps(toastBox, otherBox), `notification ${JSON.stringify(toastBox)} overlaps the ${what} ${JSON.stringify(otherBox)}`).toBe(false);
+  }
+  // And still above the bottom navigation.
+  const nav = (await page.locator("nav.fixed").boundingBox())!;
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(nav.y);
 });
