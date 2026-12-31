@@ -167,7 +167,7 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
               </div>
               {onboardingDone && status && (
                 <div className="w-full space-y-2 pt-space-xs">
-                  <LocationPicker initial={status.location} />
+                  <LocationPicker initial={status.location} initialToday={status.today} />
                   {!status.available && (
                     <p className="text-body-sm text-on-surface-variant">
                       <Icon name="info" size={14} className="mr-1 align-[-2px]" />

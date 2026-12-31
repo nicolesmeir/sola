@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createOpenMeteoClient, describeWeatherCode } from "./weather.js";
+import { createFakeWeatherClient, createOpenMeteoClient, describeWeatherCode, todayForecast, type WeatherClient } from "./weather.js";
 
 const forecastBody = {
   daily: {
@@ -56,5 +56,40 @@ describe("Open-Meteo client", () => {
     expect(describeWeatherCode(0)).toBe("clear sky");
     expect(describeWeatherCode(65)).toBe("rain");
     expect(describeWeatherCode(95)).toBe("thunderstorm");
+  });
+});
+
+describe("todayForecast (the stylist's weather line)", () => {
+  const here = { lat: 31.77, lon: 35.21 };
+  const client = (forecast: WeatherClient["forecast"]): WeatherClient => ({ forecast, searchPlaces: async () => [] });
+
+  it("is today's forecast for the saved city", async () => {
+    const today = await todayForecast(createFakeWeatherClient(), here);
+    expect(today).toMatchObject({ minC: 14, maxC: 21, conditions: "partly cloudy" });
+    expect(today?.date).toBe(new Date().toISOString().slice(0, 10));
+  });
+
+  it("asks for the saved city's coordinates", async () => {
+    const forecast = vi.fn(async () => []);
+    await todayForecast(client(forecast), here);
+    expect(forecast).toHaveBeenCalledWith(31.77, 35.21);
+  });
+
+  it("is null without a city, without calling the weather service", async () => {
+    const forecast = vi.fn(async () => []);
+    expect(await todayForecast(client(forecast), null)).toBeNull();
+    expect(forecast).not.toHaveBeenCalled();
+  });
+
+  it("is null when the weather service fails or returns nothing", async () => {
+    expect(await todayForecast(client(async () => Promise.reject(new Error("down"))), here)).toBeNull();
+    expect(await todayForecast(client(async () => []), here)).toBeNull();
+  });
+
+  it("doesn't hold up the page when the weather service is slow", async () => {
+    const slow = client(() => new Promise((resolve) => setTimeout(() => resolve([]), 5000)));
+    const started = Date.now();
+    expect(await todayForecast(slow, here, 50)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

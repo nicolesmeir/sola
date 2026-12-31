@@ -3,14 +3,22 @@
 import { useEffect, useId, useState } from "react";
 import { saveLocation, searchPlaces } from "@/app/(app)/stylist/actions";
 import { Icon } from "@/components/ui/Icon";
-import { placeLabel, type Place, type WeatherLocation } from "@/lib/stylist/types";
+import { placeLabel, type Place, type TodayWeather, type WeatherLocation } from "@/lib/stylist/types";
+import { todaySummary, weatherIcon } from "@/lib/stylist/weather";
 
 /**
  * The city SOLA uses for weather. Only the chosen city is stored and sent to the weather
  * service (Open-Meteo), never the phone's precise location.
  */
-export function LocationPicker({ initial }: { initial: WeatherLocation | null }) {
+export function LocationPicker({
+  initial,
+  initialToday = null,
+}: {
+  initial: WeatherLocation | null;
+  initialToday?: TodayWeather | null;
+}) {
   const [location, setLocation] = useState(initial);
+  const [today, setToday] = useState(initialToday);
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
@@ -35,6 +43,7 @@ export function LocationPicker({ initial }: { initial: WeatherLocation | null })
     const res = await saveLocation(p ? { city: placeLabel(p), lat: p.lat, lon: p.lon } : null);
     if ("error" in res) return setError(res.error);
     setLocation(res.location);
+    setToday(res.today);
     setEditing(false);
     setQuery("");
     setPlaces([]);
@@ -42,13 +51,37 @@ export function LocationPicker({ initial }: { initial: WeatherLocation | null })
 
   if (!editing) {
     return (
-      <p className="flex flex-wrap items-center justify-center gap-x-2 text-body-sm text-on-surface-variant">
-        <Icon name="partly_cloudy_day" size={16} className="text-blush-deep" />
-        {location ? <>Weather for {location.city}</> : <>Add your city so SOLA can dress you for the weather</>}
-        <button type="button" onClick={() => setEditing(true)} className="text-blush-ink underline underline-offset-4">
-          {location ? "Change" : "Add city"}
-        </button>
-      </p>
+      <div className="text-center">
+        <p className="flex flex-wrap items-center justify-center gap-x-2 text-body-sm text-on-surface-variant">
+          <Icon name={weatherIcon(location && today ? today.conditions : null)} size={18} className="text-blush-deep" />
+          {location && today ? (
+            // Today's weather: "14–21°C · Partly cloudy · Jerusalem, Israel · Change"
+            <>
+              <span className="text-on-surface">{todaySummary(today)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{location.city}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : location ? (
+            // The weather service was slow or down: just the city, as before.
+            <>Weather for {location.city}</>
+          ) : (
+            <>Add your city so SOLA can dress you for the weather</>
+          )}
+          <button type="button" onClick={() => setEditing(true)} className="text-blush-ink underline underline-offset-4">
+            {location ? "Change" : "Add city"}
+          </button>
+        </p>
+        {location && today && (
+          // Open-Meteo's terms (CC BY 4.0) ask for this credit next to any weather shown.
+          <p className="mt-1 text-[0.6875rem] text-on-surface-variant">
+            Weather data by{" "}
+            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+              Open-Meteo.com
+            </a>
+          </p>
+        )}
+      </div>
     );
   }
 

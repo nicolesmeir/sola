@@ -60,7 +60,14 @@ test("set a city, ask in your own words, get weather-aware collages, select one"
   await page.getByRole("button", { name: "Add city" }).click();
   await page.getByLabel("Your city").fill("Tel");
   await page.getByRole("button", { name: "Tel Aviv, Israel" }).click();
-  await expect(page.getByText("Weather for Tel Aviv, Israel")).toBeVisible();
+  // Today's weather right after choosing the city: "14–21°C · Partly cloudy · Tel Aviv, Israel · Change".
+  await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
+  await expect(page.getByText("Tel Aviv, Israel", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open-Meteo.com", exact: true })).toHaveAttribute("href", "https://open-meteo.com/");
+  // And after a reload, from GET /api/stylist.
+  await page.reload();
+  await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
 
   await box(page).fill("I have two seminars tomorrow and it might rain. Give me two options?");
   await page.keyboard.press("Enter");

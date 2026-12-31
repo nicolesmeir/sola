@@ -36,6 +36,32 @@ export function describeWeatherCode(code: number): string {
   return "mixed weather";
 }
 
+/**
+ * Today's forecast for the student's saved city, for the line on the stylist's start screen.
+ * Never blocks the page: no city, a failure or a slow answer (default 2.5 s) all give null,
+ * and the page shows the city without a forecast. Same cached Open-Meteo call as the stylist;
+ * no AI is involved.
+ */
+export async function todayForecast(
+  weather: WeatherClient,
+  location: { lat: number; lon: number } | null,
+  timeoutMs = 2500,
+): Promise<DayWeather | null> {
+  if (!location) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    const days = await Promise.race([weather.forecast(location.lat, location.lon), timeout]);
+    return days?.[0] ?? null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const CACHE_MS = 30 * 60 * 1000;
 
 export function createOpenMeteoClient(fetchImpl: typeof fetch = fetch): WeatherClient {

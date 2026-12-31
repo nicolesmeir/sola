@@ -32,7 +32,7 @@ import { clampText } from "../domain/text.js";
 import { missingForOutfits, type Category } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
 import type { PhotoStorage } from "../storage/photos.js";
-import type { WeatherClient } from "../weather/weather.js";
+import { todayForecast, type WeatherClient } from "../weather/weather.js";
 
 export type StylistDeps = {
   db: TxDb;
@@ -89,9 +89,12 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
   app.get("/api/stylist", async (c) => {
     const userId = c.get("user").id;
     const items = await listItems(db, userId);
+    const location = await getLocation(db, userId);
     return c.json({
       available: stylist !== null,
-      location: await getLocation(db, userId),
+      location,
+      // Today's weather for her own saved city (or null). Open-Meteo only; no AI call.
+      today: await todayForecast(weather, location),
       requestsLeft: await requestsLeft(userId),
       missingForOutfits: missingForOutfits(items.map((i) => i.category)),
     });
@@ -114,7 +117,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
     if (!parsed.success) return c.json({ error: "Please choose a city from the list." }, 400);
     const loc = "clear" in parsed.data ? null : parsed.data;
     await setLocation(db, c.get("user").id, loc);
-    return c.json({ location: loc });
+    return c.json({ location: loc, today: await todayForecast(weather, loc) });
   });
 
   app.post("/api/stylist/outfits", async (c) => {
