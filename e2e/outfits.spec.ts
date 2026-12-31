@@ -50,7 +50,11 @@ async function onboarded(page: Page) {
   await expect(page).toHaveURL(/\/stylist$/);
   await expect(page.getByText("8 outfit requests left today")).toBeVisible();
   // Told before anything goes to the AI provider (and that photos aren't sent).
-  await expect(page.getByText(/SOLA sends your message, your wardrobe's names, types and colors \(not your photos\)/)).toBeVisible();
+  // One short line that still names Anthropic and says photos aren't sent, linking the full Privacy page.
+  const note = page.getByText(/To create outfits, SOLA sends your request, clothing details and city to Anthropic \(Claude\), never your\s+photos\./);
+  await expect(note).toBeVisible();
+  const policy = page.getByRole("link", { name: "Privacy Policy" });
+  await expect(policy).toHaveAttribute("href", "/privacy");
 }
 
 const box = (page: Page) => page.getByLabel("Describe your day, mood, or occasion");
