@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    # Name kept stable: it's a required check in the branch rulesets.
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    services:
+      # Throwaway database for the backend's database tests (same major version as Neon).
+      # Test-only credentials; it exists for the length of this job.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Database tests (migrations, app role, isolation)
+        run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      - run: npm run build
+
+  e2e:
+    name: E2E regression
+    runs-on: ubuntu-latest
+    services:
+      # Throwaway database for the full sign-up/log-in flow (no real data, gone after the job).
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL_MIGRATIONS: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Prepare database like production (migrations + restricted sola_app role)
+        run: |
+          npm run migrate -w backend
+          npm run db:create-app-role -w backend
+      - name: Per-run auth secret (random, never printed)
+        run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> backend/.env
+      - run: npm run test:e2e
+      # Full-page screenshots some E2E tests save for review (e.g. the privacy page). Test data only.
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: page-screenshots
+          path: e2e-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans the full history
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Dependency audit (production deps, high+)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Secret scanner self-test (narrow test-credential exception)
+        run: node --test scripts/check-secrets.test.mjs
+      - name: Secret scan (tracked files)
+        run: node scripts/check-secrets.mjs
+      - name: Secret scan (git history)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
