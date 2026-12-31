@@ -92,3 +92,29 @@ test.describe("log in form", () => {
     await expect(nav.getByRole("link", { name: "Sign Up" })).toHaveAttribute("aria-current", "page");
   });
 });
+
+test.describe("show or hide the password", () => {
+  for (const path of ["/login", "/signup"]) {
+    test(`${path}: the eye button shows and hides what she typed`, async ({ page }) => {
+      await page.goto(path);
+      const password = page.getByLabel("Password");
+      await password.fill("my-secret-1");
+      await expect(password).toHaveAttribute("type", "password");
+
+      await page.getByRole("button", { name: "Show password" }).click();
+      await expect(password).toHaveAttribute("type", "text");
+      await expect(password).toHaveValue("my-secret-1");
+
+      await page.getByRole("button", { name: "Hide password" }).click();
+      await expect(password).toHaveAttribute("type", "password");
+      await expect(password).toHaveValue("my-secret-1");
+    });
+
+    test(`${path}: the eye button doesn't submit the form`, async ({ page }) => {
+      await page.goto(path);
+      await page.getByRole("button", { name: "Show password" }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+  }
+});
