@@ -18,8 +18,9 @@ Railway project **`sola`** (renamed from `virtuous-compassion` on 2026-12-20). T
   - Photos go to the private bucket `sola-photos-prod`.
   - Not indexed by search engines (`SEARCH_INDEXING` unset, #87).
   - AI: cap $2.72, Anthropic workspace `sola_prod` ($2/month); daily limits of 6 analyses, 150 outfit requests and 300 tags.
-  - Checked automatically after every production deploy and daily by the read-only [smoke checks](SMOKE_CHECKS.md).
-- **`dev`:** live. `frontend` and `backend` both deploy from the `dev` branch. The `frontend` sleeps when idle; the `backend` stays awake (since 2026-12-21, see below).
+  - The `frontend` sleeps when idle; the `backend` **stays awake** (`sleepApplication: false`).
+  - Checked by the read-only [smoke checks](SMOKE_CHECKS.md). Automatic production and daily runs start once the updated workflow reaches `main` with the next release. Until then, check it by hand: `npm run smoke -- https://sola-outfits.up.railway.app`.
+- **`dev`:** live. `frontend` and `backend` both deploy from the `dev` branch. Both sleep when idle: the backend since 2026-12-31, to save trial credit. So the first visit after a quiet period takes about 10–25 s while it wakes.
 
 IDs, for the CLI and API: project `5d0b464d-aa21-4283-86eb-61a87f0c38f4`, environments `production` `9db5d11e-4a3f-4b02-8fc4-20c71a028e3e` and `dev` `12c0d956-75f3-470f-8855-8bedcee1dedf`, services `frontend` `9ade6658-2964-4f6b-8aeb-b38ef4d9b9f5` and `backend` `ad99e3ec-1294-4793-9681-41a66760d8cf`.
 
@@ -40,7 +41,10 @@ What the settings are:
 - **Watch paths** (`frontend/**` or `backend/**`, plus `package*.json` and `.nvmrc`), so a frontend-only change doesn't redeploy the backend, and the reverse.
 - **Healthchecks:** `/` (frontend) and `/health` (backend), 60 s. Restart on failure, 3 retries.
 - **Migrations:** the backend's pre-deploy command, `npm run migrate -w backend`, runs before traffic switches to a new version.
-- **Sleep when idle:** `frontend` sleeps (`sleepApplication: true`); the **`dev` backend stays awake** (`sleepApplication: false`, user decision 2026-12-21). Reason: when both slept, the woken frontend kept dialing the backend's pre-sleep private address (`ECONNREFUSED`/`ETIMEDOUT` to `backend.railway.internal`) for over 40 s after the backend was up, so first visits showed the "Just a moment" page. Cost: about $1.50–2.70/month of trial credit (≤270 MB RAM, ~0.001 vCPU).
+- **Sleep when idle:** `frontend` sleeps in both environments (`sleepApplication: true`).
+  - The **production backend stays awake** (`sleepApplication: false`). `backend/railway.json` records production's value.
+  - The **dev backend sleeps** when idle since 2026-12-31 (user decision, to save trial credit), so dev is the exception to `railway.json`.
+  - History: on 2026-12-21 the dev backend was kept awake (user decision). Reason: when both slept, the woken frontend kept dialing the backend's pre-sleep private address (`ECONNREFUSED`/`ETIMEDOUT` to `backend.railway.internal`) for over 40 s after the backend was up, so first visits showed the "Just a moment" page. Cost: about $1.50–2.70/month of trial credit (≤270 MB RAM, ~0.001 vCPU).
 - **After the trial (~2027-01-19)** the account moves to the Free plan, where **every service must sleep when idle** and the limit is 3 services per project (0.5 GB RAM each, 1 bucket). The awake backend then isn't possible without the paid Hobby plan, so the cold-start issue would return. Decide before the pilot outlives the trial (user approval needed for any paid plan).
 - **Node:** from `.nvmrc` (24). The build logs show `idiomatic-version-file (24.x)`.
 
@@ -93,7 +97,7 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 5. Separate secrets and Neon branches per environment. The `dev` and `production` variable sets must not share `BETTER_AUTH_SECRET` or a Neon branch.
 
 ## Verifying a deploy
-- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md). They run by themselves after every successful `dev` or `production` deploy, and daily for both sites. By hand: `npm run smoke -- https://sola-outfits.up.railway.app`, or Actions → **Smoke checks**. They check:
+- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md). They run by themselves after every successful `dev` or `production` deploy, and daily for both sites. By hand: `npm run smoke -- https://sola-outfits.up.railway.app`, or Actions → **Smoke checks** (once the workflow is on `main`). They check:
   - public pages, the 404 page and the security headers;
   - that the site isn't indexed;
   - the secure session cookie and backend isolation.
@@ -121,7 +125,7 @@ After every merge into `dev`, and at every production deploy:
 railway.com → **Projects** → **sola** → environment switcher at the top → **dev** (or **production**). The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.
 
 ## Costs
-- **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
+- **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With only the production backend awake, expect about $0.10–0.11/day (~$3/month), mostly the production backend. **Alert the user if the remaining credit falls below $2.**
 - **Neon:** Free plan, $0.
 - **Railway Buckets:** `sola-photos` (`dev`, created 2026-12-21, test photos only) and `sola-photos-prod` (`production`, created empty 2026-12-27, region `iad`). Separate buckets with separate credentials; nothing is copied between them. $0.015/GB-month, API operations and bucket egress free; trial allows up to 50 GB-month. The pilot needs about 110 MB (20 students); delivering photos through the frontend costs about $0.05–0.15 of service egress. When the trial ends, switch to the Free plan (no payment) or files become unavailable until then.
 - **Claude:** style analysis (Opus 5.5) about $0.03–0.05 per analysis (3–8 looks, all of them analyzed); clothing tag (Haiku 5.5) about $0.0002; outfit request about $0.036 on Opus 5.5 or $0.001 on Haiku 5.5 (live tests 2026-12-24/26). See "AI budget" below.
@@ -129,7 +133,7 @@ railway.com → **Projects** → **sola** → environment switcher at the top �
 
 ### Before the trial ends (about 2027-01-19): decide with the user
 - **Two buckets vs. the Free plan's limit of 1 bucket.** `dev` and `production` each have one. Check whether Railway counts them per environment or per project. If the limit applies, the options are: retire the dev bucket, or approve a plan change. **The dev bucket and its photos are never deleted without the user's explicit approval**, even after the trial.
-- **Awake dev backend:** not possible on the Free plan (see "Cold starts after the trial").
+- **Awake production backend:** not possible on the Free plan (see "Cold starts after the trial").
 - **Remaining credit:** check the bill; alert the user below $2.
 
 ## AI budget (persistent, per environment)
@@ -148,7 +152,7 @@ Every Claude call reserves its worst-case cost in the `ai_spend` table and is re
 - **Cold start after the trial:** see "Cold starts after the trial" below.
 
 ## Cold starts after the trial (investigated 2026-12-24, no plan change made)
-**What changes:** on the Free plan every service runs serverless: it sleeps after 5–10 minutes without *outbound* traffic and wakes on the next request (Railway docs, Free plan). Today the dev backend stays awake; after ~2027-01-19 it can't, unless the account upgrades.
+**What changes:** on the Free plan every service runs serverless: it sleeps after 5–10 minutes without *outbound* traffic and wakes on the next request (Railway docs, Free plan). Today the production backend stays awake; after ~2027-01-19 it can't, unless the account upgrades.
 
 **What a cold start costs a student:** the first visit after an idle period wakes the frontend (a few seconds), then the backend (~13 s to listen, measured 2026-12-21). In that test the woken frontend also kept reaching the backend's *old* private address for up to ~40 s. So the first page that needs data can take up to ~45 s, once per idle period. The page shows "Getting your atelier ready…" meanwhile, and nothing fails (`lib/api/wake.ts` retries only requests that never reached the backend).
 
@@ -157,7 +161,7 @@ Every Claude call reserves its worst-case cost in the `ai_spend` table and is re
 **Options:**
 | Option | Reliability | Cost | Notes |
 | --- | --- | --- | --- |
-| **A. Hobby plan** (recommended for the pilot) | Always on: no cold starts | $5/month, which includes $5 of usage; SOLA uses ~$2–4/month, so ~$5/month in total | Needs the user's approval. Also allows custom domains and choosing the region. |
+| **A. Hobby plan** (recommended for the pilot) | Always on: no cold starts | $5/month, which includes $5 of usage; SOLA uses ~$3/month (mostly the awake production backend), so ~$5/month in total | Needs the user's approval. Also allows custom domains and choosing the region. |
 | B. Free plan + the warm-up above | First visit after idle: usually a short wait, worst case ~45 s once | $0 | Untested on the Free plan. Can be measured on dev by letting the backend sleep for a day (a settings change on dev, no cost; ask first). |
 | C. Keep the backend awake on the Free plan with outbound traffic (e.g. a held database connection) | Like A | $0 on Railway | Not recommended: keeps the Neon compute awake 24/7 and uses up its free compute hours, and works against the plan's intent. |
 | D. Merge frontend and backend into one service | No private-network hop | $0 | Not possible: the lecturer requires separate frontend and backend. |

@@ -41,7 +41,7 @@ flowchart LR
 | Part | Where | Notes |
 |---|---|---|
 | `frontend` | Railway service, public domain (`https://frontend-dev-…up.railway.app` on `dev`) | Next.js pages, Server Actions, design, and the `/photos/…` route. No database access and no secrets. Sleeps when idle. |
-| `backend` | Railway service, **private networking only** | Hono API, Better Auth, data access, photo storage, AI calls. Before each deploy it runs the database migrations. Health check at `/health`. On `dev` it stays awake to avoid slow first visits. |
+| `backend` | Railway service, **private networking only** | Hono API, Better Auth, data access, photo storage, AI calls. Before each deploy it runs the database migrations. Health check at `/health`. On `production` it stays awake; on `dev` it sleeps when idle (since 2026-12-31). |
 | Photos | Railway Bucket `sola-photos` (`dev`) and `sola-photos-prod` (`production`), both private | Keys like `wardrobe/{user_id}/{uuid}.jpg` and `inspiration/{user_id}/{uuid}.jpg`. Shown **only through SOLA's own address**, never through storage links (see [Photo delivery](#photo-delivery)). |
 | Database | Neon Postgres 18 (aws-us-east-2) | One branch per environment: `dev` (test data only) and `production` (real pilot students). Never mixed. |
 | AI | Anthropic API (server-side only) | **Opus 5.5** for the style analysis, **Haiku 5.5** for clothing tagging and the stylist (`AI_STYLIST_MODEL=claude-opus-5-5` switches the stylist back). Every call goes through the spend guard (see [AI spending](#ai-spending-daily-limits-and-a-total-cap)). CI and tests use a fake AI. |
@@ -124,11 +124,11 @@ flowchart LR
 |---|---|---|
 | Git branch | `dev`, auto-deploys after every merge | `main`, after the release PR from `dev` |
 | frontend | public domain `frontend-dev-34b96cab.up.railway.app` | public domain `sola-outfits.up.railway.app` |
-| backend | private, stays awake | private, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
+| backend | private, sleeps when idle | private, stays awake, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
 | Photos | bucket `sola-photos` | bucket `sola-photos-prod`, private |
 | Database | Neon branch `dev`, test data only | Neon branch `production`, migrations applied by the pre-deploy step, real pilot students only |
 | AI | live, own `ai_spend` ledger, cap $0.25, Anthropic workspace `Sola-dev` ($1/month) | own ledger, cap $2.72, Anthropic workspace `sola_prod` ($2/month), daily limits 6 analyses, 150 outfit requests, 300 tags |
-| Smoke checks | after every successful `dev` deploy, and daily | after every successful `production` deploy, and daily |
+| Smoke checks | after every successful `dev` deploy (daily once on `main`) | after every successful `production` deploy and daily, **once the updated workflow is on `main`** (next release); until then by hand |
 | Search engines | not indexed | not indexed during the pilot (`SEARCH_INDEXING` unset, #87) |
 
 - Every change reaches `dev` and `main` only through pull requests, which CI checks first (lint, types, unit, build, E2E, security, CodeQL).

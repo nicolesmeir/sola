@@ -27,7 +27,7 @@ The first request wakes the services if Railway put them to sleep, which can tak
 
 ## How to run
 
-**Automatically after every deploy:** Railway reports each deploy to GitHub (the **Deployments** list). When a deploy of `sola / dev` or `sola / production` succeeds, the **Smoke checks** workflow runs against **that** site by itself. A failed run shows a red ✗ next to that deploy's commit.
+**Automatically after every deploy:** Railway reports each deploy to GitHub (the **Deployments** list). When a deploy of `sola / dev` or `sola / production` succeeds, the **Smoke checks** workflow runs against **that** site by itself. For production this starts with the next release (see the note below). A failed run shows a red ✗ next to that deploy's commit.
 
 **Daily:** the workflow also runs every morning (07:17 UTC) against **both** sites, as monitoring between deploys. Each site is its own job, **Smoke checks (dev)** and **Smoke checks (production)**, so one failing doesn't hide the other. A scheduled run wakes a sleeping service once a day, which costs a few seconds of compute.
 
@@ -35,7 +35,12 @@ Which sites each kind of run checks is decided by `scripts/smoke-targets.mjs`, w
 
 **From GitHub (no setup):** Actions → **Smoke checks** → **Run workflow**. Choose **both** (the default), **production** or **dev**, or type any other https frontend URL. The workflow also checks both sites on any pull request into `dev` that changes the checks.
 
-> GitHub only runs **Run workflow** and the daily schedule from the default branch (`main`). After this change reaches `main` with the next release, both work. Until then, the deploy runs and the pull-request run cover it.
+> **Until this workflow reaches `main` with the next release, production isn't checked automatically:**
+> - GitHub runs a deploy-triggered workflow from the file **at the deployed commit**. Production deploys from `main`, whose `smoke.yml` still ignores `sola / production`.
+> - **Run workflow** and the daily schedule run from the default branch (`main`), so they don't work yet either.
+> - **Dev** is checked after its deploys already, because dev deploys from `dev`, which has this file.
+>
+> Until then, check production by hand after each production deploy: `npm run smoke -- https://sola-outfits.up.railway.app`.
 
 **Locally** (Node 24, no install needed):
 

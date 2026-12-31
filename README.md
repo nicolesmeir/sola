@@ -24,7 +24,7 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 Photos stay private to each student's account. The **[Privacy](https://sola-outfits.up.railway.app/privacy)** page (linked in every page's footer) explains what SOLA stores, what goes to Claude, and how to ask for a copy or deletion. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://sola-outfits.up.railway.app/accessibility).
 
-> **AI:** the deployed dev version uses the real Claude API, with daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
+> **AI:** both deployed versions, production and dev, use the real Claude API, with the same daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
 
 ### Screenshots
 
