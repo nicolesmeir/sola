@@ -66,6 +66,8 @@ The script can only see the site from the outside, and only the addresses you gi
 
 | Date | Environment | Result | Run |
 |---|---|---|---|
+| 2026-12-31 | `production` (https://sola-outfits.up.railway.app), first run after the release | ✅ 10/10 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52966406981/job/163991561838) |
+| 2026-12-31 | `dev` (https://frontend-dev-34b96cab.up.railway.app) | ✅ 10/10 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52966406981/job/163991562133) |
 | 2026-12-27 | `dev` (https://frontend-dev-34b96cab.up.railway.app) | ✅ 8/8 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52096620209/job/161087639407) |
 
 Details of the 2026-12-27 `dev` run:
