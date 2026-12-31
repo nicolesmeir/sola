@@ -53,6 +53,8 @@ test("log out from the account menu removes the session; logging in again works"
   await page.goto("/stylist");
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText("Noa", { exact: true })).toBeVisible();
+  // The menu shows which account is signed in.
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
   const feedback = page.getByRole("link", { name: /Give feedback/ });
   await expect(feedback).toHaveAttribute("href", /^https:\/\/docs\.google\.com\/forms\/d\/e\/[\w-]+\/viewform$/);
   await expect(feedback).toHaveAttribute("target", "_blank");
@@ -97,4 +99,17 @@ test("the shell has no WCAG 2.0 A/AA violations", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+});
+
+test("the account menu fits a long email on a phone without sideways scrolling", async ({ page }) => {
+  const email = await signUp(page, "Maya");
+  await page.goto("/stylist");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const shown = page.getByText(email, { exact: true });
+  await expect(shown).toBeVisible();
+  const box = (await shown.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
