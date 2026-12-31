@@ -114,7 +114,8 @@ test.describe("show or hide the password", () => {
       await page.goto(path);
       await page.getByRole("button", { name: "Show password" }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(page.getByRole("alert")).toHaveCount(0);
+      // Only alerts inside the form: Next.js also has a route announcer with role=alert.
+      await expect(page.locator("form [role=alert]")).toHaveCount(0);
     });
   }
 });
