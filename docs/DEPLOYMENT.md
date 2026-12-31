@@ -7,13 +7,19 @@ Railway project **`sola`** (renamed from `virtuous-compassion` on 2026-12-20). T
 | | `production` | `dev` |
 |---|---|---|
 | Deploys from | `main` (release PR from `dev`, 1 teammate approval) | `dev` |
-| `frontend` | **public** `*.up.railway.app` domain | **public**: https://frontend-dev-34b96cab.up.railway.app |
+| `frontend` | **public**: https://sola-outfits.up.railway.app | **public**: https://frontend-dev-34b96cab.up.railway.app |
 | `backend` | **private**: no domain, no TCP proxy | **private**: `backend.railway.internal:4000` only |
 | Neon branch | `production` (real pilot users only) | `dev` (test accounts only) |
 
-### Current state (2026-12-20)
+### Current state (2026-12-31)
+- **`production`:** **live since 31 December 2026** at **https://sola-outfits.up.railway.app**.
+  - `frontend` and `backend` both deploy from `main`. The backend is private.
+  - The pre-deploy step applies the migrations to the Neon `production` branch.
+  - Photos go to the private bucket `sola-photos-prod`.
+  - Not indexed by search engines (`SEARCH_INDEXING` unset, #87).
+  - AI: cap $2.72, Anthropic workspace `sola_prod` ($2/month); daily limits of 6 analyses, 150 outfit requests and 300 tags.
+  - Checked automatically after every production deploy and daily by the read-only [smoke checks](SMOKE_CHECKS.md).
 - **`dev`:** live. `frontend` and `backend` both deploy from the `dev` branch. The `frontend` sleeps when idle; the `backend` stays awake (since 2026-12-21, see below).
-- **`production`:** not released yet. `frontend` still runs the old pre-migration build from `main`. It has no domain and is set to sleep when idle, so it's unreachable and costs almost nothing. `backend` hasn't been added to `production` yet. The first release (Step E below) sets both up.
 
 IDs, for the CLI and API: project `5d0b464d-aa21-4283-86eb-61a87f0c38f4`, environments `production` `9db5d11e-4a3f-4b02-8fc4-20c71a028e3e` and `dev` `12c0d956-75f3-470f-8855-8bedcee1dedf`, services `frontend` `9ade6658-2964-4f6b-8aeb-b38ef4d9b9f5` and `backend` `ad99e3ec-1294-4793-9681-41a66760d8cf`.
 
@@ -38,7 +44,7 @@ What the settings are:
 - **After the trial (~2027-01-19)** the account moves to the Free plan, where **every service must sleep when idle** and the limit is 3 services per project (0.5 GB RAM each, 1 bucket). The awake backend then isn't possible without the paid Hobby plan, so the cold-start issue would return. Decide before the pilot outlives the trial (user approval needed for any paid plan).
 - **Node:** from `.nvmrc` (24). The build logs show `idiomatic-version-file (24.x)`.
 
-## Setting up an environment (how `dev` was built; repeat for `production` at release)
+## Setting up an environment (how `dev` and `production` were built)
 Every change is **scoped to one environment**. Several Railway operations (connecting a repo, changing settings) apply to *all* environments unless you scope them, so always pass the environment and stage the changes:
 1. Create the environment **empty** (not duplicated from another), with initial deploys skipped.
 2. **Stage, for that environment only:**
@@ -87,14 +93,19 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 5. Separate secrets and Neon branches per environment. The `dev` and `production` variable sets must not share `BETTER_AUTH_SECRET` or a Neon branch.
 
 ## Verifying a deploy
-- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md) (`npm run smoke -- <frontend URL>`, or Actions → **Smoke checks**). They check public pages, the 404 page, security headers, the secure session cookie and backend isolation without creating accounts, so they're safe for `production`.
+- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md). They run by themselves after every successful `dev` or `production` deploy, and daily for both sites. By hand: `npm run smoke -- https://sola-outfits.up.railway.app`, or Actions → **Smoke checks**. They check:
+  - public pages, the 404 page and the security headers;
+  - that the site isn't indexed;
+  - the secure session cookie and backend isolation.
+
+  They use only GET requests: no accounts, no uploads and no AI calls, so they're safe and free for `production`.
 - **`dev`:** run the regression specs that don't create accounts against the live URL:
   ```bash
   E2E_BASE_URL=https://frontend-dev-34b96cab.up.railway.app npx playwright test \
     e2e/public-pages.spec.ts e2e/auth-forms.spec.ts e2e/accessibility.spec.ts e2e/backend-health.spec.ts
   ```
   The backend specs skip, which is expected since the backend is private. **Don't run `e2e/auth-flow.spec.ts` against a deployed URL.** It signs up many accounts per minute from one IP, so the real rate limit (5/min) correctly blocks it. It runs in CI and locally instead. On the live site, do one sign-up → questionnaire → log-in smoke test with an `@example.test` account (Neon `dev` only).
-- **`production`:** no E2E suite. One manual sign-up → questionnaire → log-in smoke test, then delete that account.
+- **`production`:** no E2E suite, and **no automated test that signs up or calls the AI**. After a release, at most one manual sign-up → questionnaire → log-in smoke test, then delete that account ([DATA_REQUESTS.md](DATA_REQUESTS.md), step 4).
 - **Design:** screenshots of `/`, `/login`, `/signup` and the questionnaire match the local build. On 2026-12-20 the deployed `dev` pages were byte-for-byte identical to the original baseline.
 
 ## Release checklist: confirm the deployed commit (added 2026-12-29)
@@ -107,7 +118,7 @@ After every merge into `dev`, and at every production deploy:
 4. Only then run the smoke and security checks, and for production also confirm SOLA is **not indexed during the pilot**: `robots.txt` says `Disallow: /` and pages say `noindex, nofollow`, in every environment, production included. `SEARCH_INDEXING` must stay unset (#87).
 
 ## Seeing the services in the dashboard
-railway.com → **Projects** → **sola** → environment switcher at the top → **dev**. The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.
+railway.com → **Projects** → **sola** → environment switcher at the top → **dev** (or **production**). The canvas shows two separate service cards: `frontend` (with its public URL) and `backend` (no public URL; **Settings → Networking** shows only `backend.railway.internal`). Sleeping services show "Sleeping". Open the frontend URL first to wake both.
 
 ## Costs
 - **Railway:** about $10/GB-month RAM and $20/vCPU-month, billed per second. Builds are free. Trial: one-time $5 credit, expires 30 days after sign-up (about 2027-01-19); when credit runs out, services stop until the next cycle or an upgrade (bucket files and volumes are kept). With the frontend sleeping and the dev backend awake, expect roughly $2–4/month. **Alert the user if the remaining credit falls below $2.**
@@ -129,7 +140,7 @@ Every Claude call reserves its worst-case cost in the `ai_spend` table and is re
 - **Checking what's spent:** `select feature, model, count(*), sum(cost_microusd)/1e6 as usd from ai_spend where not test group by 1, 2;` (run as the owner role).
 - **Changing a budget** is a Railway variable change (`AI_TOTAL_BUDGET_USD`), approved by the user. Raising it doesn't buy credit; it only lets SOLA use more of the existing balance.
 
-## Before production (known issues, not blocking the MVP)
+## Known issues (not blocking the MVP)
 - **Owner migration credentials on the running service (accepted for the pilot, option A, user decision 2026-12-28).** Railway gives a service's variables to both the pre-deploy step and the running app; there is no "pre-deploy only" variable. So `DATABASE_URL_MIGRATIONS` (the `neondb_owner` role) is present when the backend process starts. `backend/src/db/runtime-guard.ts` deletes it from the process environment at startup, before any other module loads, and refuses to start unless `DATABASE_URL` is a different, restricted role (no superuser or admin rights, can't create objects, owns no tables), as `sola_app` is.
   - **Residual risk:** the owner credentials still exist outside the running app. They're in the service's Railway variables, visible to anyone with access to the project. They're used by the pre-deploy migration step, so a compromised build dependency or migration script could read them. And they're in the process environment for the moment before the guard's first import runs. Whoever obtains them gets schema-owner access: create, alter or drop tables, and read pilot events. The running app never uses them.
   - **Future improvement (option B):** remove `DATABASE_URL_MIGRATIONS` from Railway entirely. Run migrations from a trusted machine before each release (`DATABASE_URL_MIGRATIONS="$(neon connection-string …)" node --import tsx src/db/migrate-cli.ts`, as for the first production setup). Change the pre-deploy step to a read-only check that refuses to deploy if the database lacks a migration the code expects. Costs: a small code PR and one manual step per release.

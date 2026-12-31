@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Production smoke checks: read-only checks against a deployed SOLA frontend.
- * Safe for `production`: they create no accounts, upload nothing and never call the AI.
+ * Safe for `production`: only GET requests, no accounts, no uploads, no AI calls (and so no
+ * AI cost). Used for both sites: dev and https://sola-outfits.up.railway.app.
  *
  *   node scripts/smoke.mjs https://frontend-dev-34b96cab.up.railway.app
  *   SMOKE_URL=https://… npm run smoke
@@ -26,7 +27,7 @@ export const SECURITY_HEADERS = {
   "cross-origin-opener-policy": /^same-origin$/,
 };
 
-export const PUBLIC_PAGES = ["/", "/login", "/signup", "/accessibility"];
+export const PUBLIC_PAGES = ["/", "/login", "/signup", "/privacy", "/accessibility"];
 export const SESSION_COOKIE = "__Secure-sola.session_token";
 
 /** Returns the names of security headers that are missing or wrong (headers: a Headers-like `get`). */
@@ -109,6 +110,26 @@ export function backendExposure(answer) {
   };
 }
 
+/** The content of the page's <meta name="robots">, or null if there's none. */
+export function robotsMeta(html) {
+  const tag = html.match(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i)?.[0];
+  return tag?.match(/\bcontent=["']([^"']*)["']/i)?.[1] ?? null;
+}
+
+/**
+ * Problems with keeping the site out of search engines during the pilot (#87): robots.txt must
+ * disallow everything with no Allow line, and pages must say noindex, nofollow.
+ */
+export function indexingProblems(robotsTxt, metaContent) {
+  const problems = [];
+  if (!/^\s*Disallow:\s*\/\s*$/im.test(robotsTxt)) problems.push("robots.txt doesn't say Disallow: /");
+  if (/^\s*Allow:/im.test(robotsTxt)) problems.push("robots.txt has an Allow line");
+  const meta = (metaContent ?? "").toLowerCase();
+  if (!meta.includes("noindex")) problems.push("the page isn't marked noindex");
+  if (!meta.includes("nofollow")) problems.push("the page isn't marked nofollow");
+  return problems;
+}
+
 /** Normalises the base URL and refuses anything but https (BETTER_AUTH_URL must be https). */
 export function baseUrl(input) {
   const url = new URL(input);
@@ -160,6 +181,15 @@ export async function runChecks(base, { backendUrls = [] } = {}) {
       return "200, all 7 security headers";
     });
   }
+
+  await check("Hidden from search engines during the pilot", async () => {
+    const robots = await get(`${base}/robots.txt`);
+    if (robots.status !== 200) fail(`robots.txt: status ${robots.status}`);
+    const home = await get(`${base}/`);
+    const problems = indexingProblems(await robots.text(), robotsMeta(await home.text()));
+    if (problems.length) fail(`${problems.join(", ")} (SEARCH_INDEXING must stay unset during the pilot)`);
+    return "robots.txt Disallow: /, pages noindex, nofollow";
+  });
 
   await check("Unknown URL shows SOLA's 404 page", async () => {
     const res = await get(`${base}/smoke-check-${randomBytes(4).toString("hex")}`);

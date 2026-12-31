@@ -2,10 +2,9 @@
 
 How SOLA's parts connect, what runs where, and which way the data moves. For the step-by-step deployment runbook, see [DEPLOYMENT.md](DEPLOYMENT.md). For the checks that the live setup is still safe, see [SMOKE_CHECKS.md](SMOKE_CHECKS.md).
 
-**Status (2026-12-30):** the **`dev`** environment is deployed. **`production`** is released on **31 December 2026**. It already exists as configuration, drawn separately below:
-- the private, empty bucket `sola-photos-prod`;
-- the backend and frontend settings and variables, staged in Railway;
-- the Neon `production` branch at migrations 0001–0007 (0008 and 0009 are applied at release).
+**Status (2026-12-31):** both environments are live.
+- **`production`** since **31 December 2026**, at **https://sola-outfits.up.railway.app**. It's the site pilot students use.
+- **`dev`** at https://frontend-dev-34b96cab.up.railway.app, for test accounts only.
 
 ## Overview (what runs on `dev` today)
 
@@ -43,7 +42,7 @@ flowchart LR
 |---|---|---|
 | `frontend` | Railway service, public domain (`https://frontend-dev-…up.railway.app` on `dev`) | Next.js pages, Server Actions, design, and the `/photos/…` route. No database access and no secrets. Sleeps when idle. |
 | `backend` | Railway service, **private networking only** | Hono API, Better Auth, data access, photo storage, AI calls. Before each deploy it runs the database migrations. Health check at `/health`. On `dev` it stays awake to avoid slow first visits. |
-| Photos | Railway Bucket `sola-photos` (`dev`) and `sola-photos-prod` (`production`, empty until release), both private | Keys like `wardrobe/{user_id}/{uuid}.jpg` and `inspiration/{user_id}/{uuid}.jpg`. Shown **only through SOLA's own address**, never through storage links (see [Photo delivery](#photo-delivery)). |
+| Photos | Railway Bucket `sola-photos` (`dev`) and `sola-photos-prod` (`production`), both private | Keys like `wardrobe/{user_id}/{uuid}.jpg` and `inspiration/{user_id}/{uuid}.jpg`. Shown **only through SOLA's own address**, never through storage links (see [Photo delivery](#photo-delivery)). |
 | Database | Neon Postgres 18 (aws-us-east-2) | One branch per environment: `dev` (test data only) and `production` (real pilot students). Never mixed. |
 | AI | Anthropic API (server-side only) | **Opus 5.5** for the style analysis, **Haiku 5.5** for clothing tagging and the stylist (`AI_STYLIST_MODEL=claude-opus-5-5` switches the stylist back). Every call goes through the spend guard (see [AI spending](#ai-spending-daily-limits-and-a-total-cap)). CI and tests use a fake AI. |
 | Weather | Open-Meteo | Gets the city name she types (city search) and then only that city's coordinates (forecast), never her exact location. |
@@ -102,39 +101,40 @@ When a call is refused for money reasons, by SOLA's cap **or** by Anthropic's li
 
 Unchanged photos and answers reuse the saved style analysis (input hash) without a call. Without `ANTHROPIC_API_KEY`, the AI features are off and cost nothing.
 
-## Environments: deployed and planned
+## Environments: dev and production
 
 ```mermaid
 flowchart LR
   dev_branch["git branch dev"]
   main_branch["git branch main"]
-  subgraph deployed["Deployed today"]
+  subgraph devenv["dev: test accounts only"]
     dev_env["Railway env dev<br/>frontend public + backend private<br/>+ bucket sola-photos<br/>+ Neon branch dev"]
   end
-  subgraph planned["Released 31 Dec 2026 (configured today)"]
-    prod_env["Railway env production<br/>frontend + backend + bucket sola-photos-prod<br/>+ Neon branch production"]
+  subgraph prodenv["production: live since 31 Dec 2026"]
+    prod_env["Railway env production<br/>sola-outfits.up.railway.app + backend private<br/>+ bucket sola-photos-prod<br/>+ Neon branch production"]
   end
-  smoke["GitHub Actions<br/>smoke checks on the live site"]
+  smoke["GitHub Actions<br/>read-only smoke checks<br/>after each deploy + daily"]
   dev_branch -->|"Railway auto-deploy"| dev_env
-  main_branch -.->|"release PR dev → main<br/>(approved by a teammate)"| prod_env
+  main_branch -->|"release PR dev → main<br/>(approved by a teammate)"| prod_env
   dev_env -->|"deploy succeeded"| smoke
-  prod_env -.->|"add sola / production at release"| smoke
+  prod_env -->|"deploy succeeded"| smoke
 ```
 
-| | `dev` (deployed) | `production` (released 31 December 2026) |
+| | `dev` | `production` (live since 31 December 2026) |
 |---|---|---|
 | Git branch | `dev`, auto-deploys after every merge | `main`, after the release PR from `dev` |
-| frontend | public domain `frontend-dev-34b96cab.up.railway.app` | settings and variables staged. At release: the current build and its own public HTTPS domain |
-| backend | deployed, private, stays awake | configured, deploys at release: private, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
-| Photos | bucket `sola-photos` | bucket `sola-photos-prod`: private, created empty on 27 December |
-| Database | Neon branch `dev`, test data only | Neon branch `production`, at migrations 0001–0007 (0008 and 0009 applied at release), real pilot students only |
+| frontend | public domain `frontend-dev-34b96cab.up.railway.app` | public domain `sola-outfits.up.railway.app` |
+| backend | private, stays awake | private, with its own `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` |
+| Photos | bucket `sola-photos` | bucket `sola-photos-prod`, private |
+| Database | Neon branch `dev`, test data only | Neon branch `production`, migrations applied by the pre-deploy step, real pilot students only |
 | AI | live, own `ai_spend` ledger, cap $0.25, Anthropic workspace `Sola-dev` ($1/month) | own ledger, cap $2.72, Anthropic workspace `sola_prod` ($2/month), daily limits 6 analyses, 150 outfit requests, 300 tags |
-| Smoke checks | run after every successful `dev` deploy | run on release day, then after every deploy |
+| Smoke checks | after every successful `dev` deploy, and daily | after every successful `production` deploy, and daily |
+| Search engines | not indexed | not indexed during the pilot (`SEARCH_INDEXING` unset, #87) |
 
 - Every change reaches `dev` and `main` only through pull requests, which CI checks first (lint, types, unit, build, E2E, security, CodeQL).
 - The release PR from `dev` into `main` also needs an **approving review from a teammate** (`main`'s ruleset).
 - Railway reports each deploy back to GitHub (the repository's **Deployments**).
-- The release steps and the security checks for `production` are in [DEPLOYMENT.md](DEPLOYMENT.md) (Step E).
+- The deploy steps and the security checks for `production` are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Neon: two roles per branch
 

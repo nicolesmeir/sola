@@ -2,7 +2,7 @@
 
 Thank you for trying SOLA! This short guide is for the students taking part in the pilot. Setup takes about 10–15 minutes, and after that each outfit takes about a minute.
 
-**Open SOLA:** <production URL – added at release>
+**Open SOLA:** **https://sola-outfits.up.railway.app**
 
 SOLA works in the browser on your phone or computer. If it's been quiet for a while, the first load can take up to a minute while SOLA shows **"Getting your atelier ready…"**.
 
