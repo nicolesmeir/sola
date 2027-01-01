@@ -14,8 +14,9 @@ import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { refundAiCall, reserveAiCall, type TxDb, type Usage } from "../db/repos/ai-usage.js";
 import { recordEvent } from "../db/repos/events.js";
 import { advanceOnboarding, getProfile } from "../db/repos/profiles.js";
-import { addItem, countItems, deleteItem, listItems, updateItem, type WardrobeItem } from "../db/repos/wardrobe.js";
+import { addItem, countItems, deleteItem, DuplicatePhoto, hasPhoto, listItems, updateItem, type WardrobeItem } from "../db/repos/wardrobe.js";
 import { ONBOARDING_ORDER, type OnboardingStep } from "../domain/onboarding.js";
+import { DUPLICATE_PHOTO, photoSha256 } from "../domain/photo-hash.js";
 import {
   CATEGORIES,
   COLORS,
@@ -48,6 +49,7 @@ export const WARDROBE_COPY = {
   notFound: "Item not found",
   tooFew: `Add at least ${MIN_WARDROBE_ITEMS} pieces with a type so SOLA can style you.`,
   invalid: "Please choose a type, 1 to 3 colors and a short name.",
+  duplicate: "This photo is already in My Wardrobe.",
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -115,9 +117,15 @@ export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTes
     }
     if (!(file instanceof File)) return c.json({ error: "Please choose a photo to upload." }, 400);
 
+    // The same photo twice: refused before any re-encoding, AI tagging or storage (so it
+    // costs nothing). Only her own pieces count, so two students never block each other.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sha256 = photoSha256(bytes);
+    if (await hasPhoto(db, userId, sha256)) return c.json({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO }, 409);
+
     let jpeg: Buffer;
     try {
-      jpeg = await normalizeUpload(new Uint8Array(await file.arrayBuffer()));
+      jpeg = await normalizeUpload(bytes);
     } catch (err) {
       if (err instanceof ImageRejected) return c.json({ error: err.message }, 400);
       throw err;
@@ -152,12 +160,20 @@ export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTes
 
     const key = newPhotoKey("wardrobe", userId);
     await storage.put(key, jpeg);
-    const item = await addItem(
-      db,
-      userId,
-      { imagePath: key, category: tags?.category ?? null, colors: tags?.colors ?? [], name: tags?.name ?? "", aiTagged: tags !== null },
-      MAX_WARDROBE_ITEMS,
-    );
+    let item: WardrobeItem | null;
+    try {
+      item = await addItem(
+        db,
+        userId,
+        { imagePath: key, category: tags?.category ?? null, colors: tags?.colors ?? [], name: tags?.name ?? "", aiTagged: tags !== null, photoSha256: sha256 },
+        MAX_WARDROBE_ITEMS,
+      );
+    } catch (err) {
+      await storage.delete(key).catch(() => {});
+      // The same photo sent twice at the same moment: the database's unique index keeps one.
+      if (err instanceof DuplicatePhoto) return c.json({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO }, 409);
+      throw err;
+    }
     if (!item) {
       await storage.delete(key).catch(() => {});
       return c.json({ error: WARDROBE_COPY.full }, 409);

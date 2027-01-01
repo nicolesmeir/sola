@@ -23,6 +23,7 @@ import {
   type WardrobeView,
 } from "@/lib/wardrobe/options";
 import { COLOR_LIMIT_NOTICE, tapColor } from "@/lib/wardrobe/color-picker";
+import { duplicateNote, photoSha256 } from "@/lib/wardrobe/photo-hash";
 import { withTimeout } from "@/lib/wardrobe/request-timeout";
 import { TAGGING_NOTE } from "@/lib/wardrobe/tagging";
 
@@ -65,15 +66,29 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
     let failed: string | null = null;
     let untagged: Exclude<Tagging, "tagged" | "off"> | null = null;
     let added = 0;
+    // Photos already in her wardrobe. The backend decides (it sees every device's uploads and
+    // deletions); the only check made here is a photo picked twice in this same batch after it
+    // was just added, which the backend would refuse anyway, so no request is sent for it.
+    let duplicates = 0;
+    const addedNow = new Set<string>();
     for (const [i, file] of take.entries()) {
       setStatus(`Adding piece ${i + 1} of ${take.length}…`);
+      const photo = await shrinkPhoto(file);
+      const sha256 = await photoSha256(photo).catch(() => null);
+      if (sha256 && addedNow.has(sha256)) {
+        duplicates++;
+        continue;
+      }
       const form = new FormData();
-      form.append("photo", await shrinkPhoto(file), "piece.jpg");
+      form.append("photo", photo, "piece.jpg");
       const res = await uploadPiece(form);
-      if ("error" in res) failed = res.error;
-      else {
+      if ("error" in res) {
+        if ("duplicate" in res) duplicates++;
+        else failed = res.error;
+      } else {
         setItems((p) => [...p, res.item]);
         added++;
+        if (sha256) addedNow.add(sha256);
         if (res.tagging !== "tagged" && res.tagging !== "off") untagged = res.tagging;
       }
     }
@@ -85,8 +100,9 @@ export function WardrobeManager({ initial, mode }: { initial: WardrobeView; mode
       setFilter("all");
     }
     if (untagged) setNote(TAGGING_NOTE[untagged]);
-    if (failed) setError(failed);
-    else if (skipped) setError(`Only ${max} pieces fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.`);
+    const problem = failed ?? (skipped ? `Only ${max} pieces fit, so ${skipped} ${skipped === 1 ? "photo was" : "photos were"} left out.` : null);
+    const message = [problem, duplicateNote(duplicates)].filter(Boolean).join(" ");
+    if (message) setError(message);
   }
 
   async function quickType(item: WardrobeItem, category: Category) {

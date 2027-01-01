@@ -8,7 +8,8 @@ import { createFakeStyleAnalyzer } from "../ai/style-analyzer.js";
 import { createApp } from "../app.js";
 import { CLIENT_IP_HEADER, createAuth } from "../auth.js";
 import { aiCallsToday } from "../db/repos/ai-usage.js";
-import { addItem, deleteItem, listItems, updateItem } from "../db/repos/wardrobe.js";
+import { addItem, deleteItem, DuplicatePhoto, hasPhoto, listItems, updateItem } from "../db/repos/wardrobe.js";
+import { DUPLICATE_PHOTO, photoSha256 } from "../domain/photo-hash.js";
 import { ensureProfile } from "../db/repos/profiles.js";
 import { createMemoryStorage, newPhotoKey } from "../storage/photos.js";
 import { createTestDb, insertUser, TEST_DATABASE_URL, type TestDb } from "../test/db.js";
@@ -63,9 +64,15 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   const SHADES = ["#f3ede2", "#36393b", "#1f1e1d", "#e9dcc3", "#c8a27a", "#6b4a33"];
+  // Each default upload is a different photo (same cream color, a slightly different width), so
+  // a student can upload several without hitting the duplicate-photo check.
+  let fresh = 0;
+  const creamPhoto = () => sharp({ create: { width: 600 + (fresh++ % 300), height: 800, channels: 3, background: "#f3ede2" } }).jpeg().toBuffer();
   /** Uploads one photo; the fake tagger types it by color (cream top, charcoal bottom, black shoes, ...). */
-  const upload = async (a: ReturnType<typeof createApp>, cookie: string, shade?: string) => {
-    const bytes = shade ? await sharp({ create: { width: 600, height: 800, channels: 3, background: shade } }).jpeg().toBuffer() : photo;
+  const upload = async (a: ReturnType<typeof createApp>, cookie: string, shade?: string) =>
+    uploadBytes(a, cookie, shade ? await sharp({ create: { width: 600, height: 800, channels: 3, background: shade } }).jpeg().toBuffer() : await creamPhoto());
+  /** Uploads exactly these bytes. */
+  const uploadBytes = async (a: ReturnType<typeof createApp>, cookie: string, bytes: Buffer) => {
     const form = new FormData();
     form.append("photo", new File([new Uint8Array(bytes)], "piece.jpg", { type: "image/jpeg" }));
     return a.request("/api/wardrobe", { method: "POST", headers: headers(cookie), body: form });
@@ -289,6 +296,73 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       expect(await updateItem(db.app!, b, item!.id, { name: "x" })).toBeNull();
       expect(await deleteItem(db.app!, b, item!.id)).toBeNull();
       expect((await listItems(db.app!, a)).map((i) => i.name)).toEqual(["Tee"]);
+    });
+  });
+
+  describe("duplicate photos", () => {
+    const keysOf = (userId: string) => storage.keys().filter((k) => k.startsWith(`wardrobe/${userId}/`));
+
+    it("the same photo twice is refused before tagging or storage; her first piece stays", async () => {
+      const tagger = createFakeClothingTagger();
+      const a = appWith(tagger);
+      const { cookie, id } = await student(a, "Twice");
+      expect((await uploadBytes(a, cookie, photo)).status).toBe(201);
+      const again = await uploadBytes(a, cookie, photo);
+      expect(again.status).toBe(409);
+      expect(await again.json()).toEqual({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO });
+      expect(tagger.calls).toBe(1); // no AI call for the duplicate
+      expect(keysOf(id)).toHaveLength(1); // and no second file
+      const view = (await (await call(a, cookie, "/api/wardrobe")).json()) as Json;
+      expect(view.items).toHaveLength(1);
+      // A different photo is still welcome.
+      expect((await upload(a, cookie, SHADES[1])).status).toBe(201);
+    });
+
+    it("another student can add the same photo", async () => {
+      const a = app();
+      const maya = await student(a, "Maya");
+      const noa = await student(a, "Noa");
+      expect((await uploadBytes(a, maya.cookie, photo)).status).toBe(201);
+      expect((await uploadBytes(a, noa.cookie, photo)).status).toBe(201);
+      expect((await uploadBytes(a, noa.cookie, photo)).status).toBe(409); // but not twice
+    });
+
+    it("after deleting the piece (on any device), the same photo can be added again", async () => {
+      const a = app();
+      const { cookie } = await student(a, "Again");
+      const first = ((await (await uploadBytes(a, cookie, photo)).json()) as Json).item;
+      expect((await call(a, cookie, `/api/wardrobe/${first.id}`, { method: "DELETE" })).status).toBe(200);
+      expect((await uploadBytes(a, cookie, photo)).status).toBe(201);
+    });
+
+    it("the same photo sent twice at the same moment: one is saved, the other refused, no stray file", async () => {
+      const a = app();
+      const { cookie, id } = await student(a, "Race");
+      const results = await Promise.all([uploadBytes(a, cookie, photo), uploadBytes(a, cookie, photo)]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await (results.find((r) => r.status === 409)!).json()).toMatchObject({ code: DUPLICATE_PHOTO });
+      expect(await listItems(db.app!, id)).toHaveLength(1);
+      expect(keysOf(id)).toHaveLength(1);
+    });
+
+    it("repo: the hash only counts for its own student, and pieces saved without one are never compared", async () => {
+      const a = await insertUser(db.app!, "HashA");
+      const b = await insertUser(db.app!, "HashB");
+      await ensureProfile(db.app!, a, "HashA");
+      await ensureProfile(db.app!, b, "HashB");
+      const sha = photoSha256(photo);
+      const piece = (user: string, photoSha256?: string) =>
+        addItem(db.app!, user, { imagePath: newPhotoKey("wardrobe", user), category: "top", colors: ["cream"], name: "Tee", aiTagged: false, photoSha256 }, 100);
+      expect(await hasPhoto(db.app!, a, sha)).toBe(false);
+      await piece(a, sha);
+      expect(await hasPhoto(db.app!, a, sha)).toBe(true);
+      expect(await hasPhoto(db.app!, b, sha)).toBe(false); // another student's photos never count
+      await expect(piece(a, sha)).rejects.toBeInstanceOf(DuplicatePhoto);
+      expect(await piece(b, sha)).not.toBeNull();
+      // Like pieces from before the hash existed: no hash, no comparison.
+      expect(await piece(a)).not.toBeNull();
+      expect(await piece(a)).not.toBeNull();
+      expect(await listItems(db.app!, a)).toHaveLength(3);
     });
   });
 

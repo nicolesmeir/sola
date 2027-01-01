@@ -11,6 +11,8 @@ import { ONBOARDING_ORDER as BACKEND_ORDER } from "../backend/src/domain/onboard
 import { CLIENT_IP_HEADER } from "../backend/src/http.ts";
 import { CATEGORIES as FRONTEND_CATEGORIES } from "../frontend/src/lib/types.ts";
 import { COLORS as BACKEND_COLORS, CATEGORIES as BACKEND_CATEGORIES } from "../backend/src/domain/wardrobe.ts";
+import { DUPLICATE_PHOTO as FRONTEND_DUPLICATE, photoSha256 as frontendSha256 } from "../frontend/src/lib/wardrobe/photo-hash.ts";
+import { DUPLICATE_PHOTO as BACKEND_DUPLICATE, photoSha256 as backendSha256 } from "../backend/src/domain/photo-hash.ts";
 
 test("questionnaire: the backend accepts exactly the options the frontend shows", () => {
   const frontend = Object.fromEntries(QUESTIONS.map((q) => [q.id, q.options.map((o) => o.id)]));
@@ -43,4 +45,10 @@ test("wardrobe: types and colors are the same on both sides", () => {
   const block = src.slice(src.indexOf("COLOR_SWATCHES = {"), src.indexOf("} as const;"));
   const frontendColors = [...block.matchAll(/^\s+([a-z]+):/gm)].map((m) => m[1]);
   assert.deepEqual(frontendColors, [...BACKEND_COLORS]);
+});
+
+test("wardrobe: duplicate photos have the same code and the same SHA-256 on both sides", async () => {
+  assert.equal(FRONTEND_DUPLICATE, BACKEND_DUPLICATE);
+  const bytes = new Uint8Array(Array.from({ length: 4096 }, (_, i) => (i * 31 + 7) % 256));
+  assert.equal(await frontendSha256(new Blob([bytes])), backendSha256(bytes));
 });

@@ -47,11 +47,27 @@ export async function countItems(db: Db, userId: string): Promise<number> {
   return rows[0].n;
 }
 
-export type NewItem = { imagePath: string; category: Category | null; colors: Color[]; name: string; aiTagged: boolean };
+/** photoSha256: the uploaded photo's SHA-256 (see domain/photo-hash.ts); null for pieces saved without one. */
+export type NewItem = { imagePath: string; category: Category | null; colors: Color[]; name: string; aiTagged: boolean; photoSha256?: string | null };
+
+/** Thrown by addItem when the student already has a piece with this photo (the database's unique index). */
+export class DuplicatePhoto extends Error {
+  constructor() {
+    super("This photo is already in the wardrobe");
+    this.name = "DuplicatePhoto";
+  }
+}
+
+/** True when the student already has a piece whose photo has this SHA-256. Only her own pieces count. */
+export async function hasPhoto(db: Db, userId: string, photoSha256: string): Promise<boolean> {
+  const { rows } = await db.query("select 1 from clothing_items where user_id = $1 and photo_sha256 = $2 limit 1", [userId, photoSha256]);
+  return rows.length > 0;
+}
 
 /**
  * Adds an item while the student has fewer than `max` (a soft cap: two simultaneous
- * uploads at the limit could both land). Returns null when full.
+ * uploads at the limit could both land). Returns null when full. Throws DuplicatePhoto when
+ * she already has a piece with the same photo hash (also for two identical uploads at once).
  */
 export async function addItem(db: TxDb, userId: string, item: NewItem, max: number): Promise<WardrobeItem | null> {
   // The count and the insert run under a per-student lock (released at commit), so
@@ -62,16 +78,18 @@ export async function addItem(db: TxDb, userId: string, item: NewItem, max: numb
     await client.query("begin");
     await client.query("select pg_advisory_xact_lock(hashtextextended('sola:wardrobe:' || $1::text, 0))", [userId]);
     const { rows } = await client.query<Row>(
-      `insert into clothing_items (user_id, image_path, category, colors, name, ai_tagged)
-       select $1, $2, $3, $4, $5, $6
+      `insert into clothing_items (user_id, image_path, category, colors, name, ai_tagged, photo_sha256)
+       select $1, $2, $3, $4, $5, $6, $8
         where (select count(*) from clothing_items where user_id = $1) < $7
        returning ${COLUMNS}`,
-      [userId, item.imagePath, item.category, item.colors, item.name, item.aiTagged, max],
+      [userId, item.imagePath, item.category, item.colors, item.name, item.aiTagged, max, item.photoSha256 ?? null],
     );
     await client.query("commit");
     return rows[0] ? toItem(rows[0]) : null;
   } catch (err) {
     await client.query("rollback").catch(() => {});
+    const pgErr = err as { code?: string; constraint?: string };
+    if (pgErr.code === "23505" && pgErr.constraint === "clothing_items_user_photo_sha256_key") throw new DuplicatePhoto();
     throw err;
   } finally {
     client.release();
