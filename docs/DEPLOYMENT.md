@@ -39,7 +39,16 @@ Railway no longer lets new services read their settings from a config file (`rai
 What the settings are:
 - **Root directory: the repo root** for both services, because npm workspaces need the root lockfile. Build/start: `npm run build|start -w frontend` and `-w backend`.
 - **Watch paths** (`frontend/**` or `backend/**`, plus `package*.json` and `.nvmrc`), so a frontend-only change doesn't redeploy the backend, and the reverse.
-- **Healthchecks:** `/` (frontend) and `/health` (backend), 60 s. Restart on failure, 3 retries.
+- **Healthchecks and restarts** (Railway settings, checked 2027-01-01):
+
+  | Service | Path | Timeout | Restart |
+  |---|---|---|---|
+  | `dev` frontend | `/` | 60 s | on failure, 3 retries |
+  | `dev` backend | `/health` | 60 s | on failure, 3 retries |
+  | `production` frontend | `/` | **180 s** | on failure, **10 retries** |
+  | `production` backend | `/health` | **180 s** | on failure, **10 retries** |
+
+  `frontend/railway.json` and `backend/railway.json` record the **dev** values (60 s, 3 retries). Production's values are set only in Railway.
 - **Migrations:** the backend's pre-deploy command, `npm run migrate -w backend`, runs before traffic switches to a new version.
 - **Sleep when idle:** `frontend` sleeps in both environments (`sleepApplication: true`).
   - The **production backend stays awake** (`sleepApplication: false`). `backend/railway.json` records production's value.
@@ -97,7 +106,12 @@ From the auth security review. See CLAUDE.md, *Deployment security requirements*
 5. Separate secrets and Neon branches per environment. The `dev` and `production` variable sets must not share `BETTER_AUTH_SECRET` or a Neon branch.
 
 ## Verifying a deploy
-- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md). They run by themselves after every successful `dev` or `production` deploy, and daily for both sites. By hand: `npm run smoke -- https://sola-outfits.up.railway.app`, or Actions → **Smoke checks** (once the workflow is on `main`). They check:
+- **Every environment, first:** run the read-only [smoke checks](SMOKE_CHECKS.md).
+  - **Dev** deploys are checked automatically now.
+  - Automatic checks after **production** deploys, the **daily** run and **Run workflow** start only once the updated workflow reaches `main` with the next release (GitHub uses the workflow file on `main` for those).
+  - Until then, check production by hand after each production deploy: `npm run smoke -- https://sola-outfits.up.railway.app`.
+
+  They check:
   - public pages, the 404 page and the security headers;
   - that the site isn't indexed;
   - the secure session cookie and backend isolation.
