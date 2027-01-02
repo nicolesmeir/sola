@@ -28,6 +28,7 @@ import { getLocation, getProfile, setLocation } from "../db/repos/profiles.js";
 import { listItems } from "../db/repos/wardrobe.js";
 import { MAX_EXPLANATION, MAX_REQUEST_LENGTH, USER_DAILY_OUTFIT_REQUESTS, validateOutfits } from "../domain/outfits.js";
 import { styleInputHash } from "../domain/style-summary.js";
+import { todayAndRequestsLeft } from "../domain/stylist-status.js";
 import { clampText } from "../domain/text.js";
 import { missingForOutfits, type Category } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
@@ -90,12 +91,17 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
     const userId = c.get("user").id;
     const items = await listItems(db, userId);
     const location = await getLocation(db, userId);
+    // Today's weather for her own saved city (or null; Open-Meteo only, no AI call) and her
+    // remaining requests, looked up at the same time so the weather never delays the page.
+    const lookups = await todayAndRequestsLeft({
+      today: () => todayForecast(weather, location),
+      requestsLeft: () => requestsLeft(userId),
+    });
     return c.json({
       available: stylist !== null,
       location,
-      // Today's weather for her own saved city (or null). Open-Meteo only; no AI call.
-      today: await todayForecast(weather, location),
-      requestsLeft: await requestsLeft(userId),
+      today: lookups.today,
+      requestsLeft: lookups.requestsLeft,
       missingForOutfits: missingForOutfits(items.map((i) => i.category)),
     });
   });

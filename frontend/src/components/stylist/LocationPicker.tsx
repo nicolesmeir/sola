@@ -73,12 +73,23 @@ export function LocationPicker({
           </button>
         </p>
         {location && today && (
-          // Open-Meteo's terms (CC BY 4.0) ask for this credit next to any weather shown.
+          // Open-Meteo's licence (CC BY 4.0, open-meteo.com/en/licence): credit with a link next to
+          // the weather shown, plus a link to the licence.
           <p className="mt-1 text-[0.6875rem] text-on-surface-variant">
             Weather data by{" "}
             <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
               Open-Meteo.com
+            </a>{" "}
+            (
+            <a
+              href="https://creativecommons.org/licenses/by/4.0/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2"
+            >
+              CC BY 4.0
             </a>
+            )
           </p>
         )}
       </div>
