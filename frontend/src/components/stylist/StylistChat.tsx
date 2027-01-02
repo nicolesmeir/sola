@@ -175,12 +175,16 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
                     </p>
                   )}
                   {status.available && (
-                    <p className="mx-auto max-w-2xl text-[0.75rem] text-on-surface-variant">
-                      To create outfits, SOLA sends your message, your wardrobe&apos;s names, types and colors (not your photos), your
-                      style answers and summary, and your city and its weather to Anthropic, our AI provider (Claude).{" "}
-                      <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
-                        Anthropic&apos;s privacy policy
-                      </a>
+                    // One short line; the full detail, with Anthropic's policy, is on /privacy.
+                    <p className="mx-auto flex max-w-2xl items-start justify-center gap-1.5 text-[0.75rem] text-on-surface-variant">
+                      <Icon name="info" size={16} className="mt-px shrink-0" />
+                      <span>
+                        For outfits, SOLA sends your request, clothing details, style answers and summary, and city to Anthropic
+                        (Claude). Your photos aren&apos;t sent for outfits.{" "}
+                        <Link href="/privacy" className="whitespace-nowrap underline underline-offset-4 hover:text-blush-ink">
+                          Privacy Policy
+                        </Link>
+                      </span>
                     </p>
                   )}
           </div>
