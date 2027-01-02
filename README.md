@@ -6,7 +6,7 @@ See [PRD.md](PRD.md) for the full product requirements.
 
 **Live dev version:** https://frontend-dev-34b96cab.up.railway.app (test data only; the server sleeps when idle, so the first load can take up to a minute while SOLA shows "Getting your atelier ready…")
 
-**Production:** <production URL – added at release> (released on 31 December 2026)
+**Production:** **https://sola-outfits.up.railway.app** (live since 31 December 2026; the site pilot students use)
 
 ## What a student can do
 
@@ -22,9 +22,9 @@ See [PRD.md](PRD.md) for the full product requirements.
 9. **Give feedback:** a short anonymous survey (no name or email), from the account menu or after **Select outfit**.
 10. **Add to home screen:** SOLA can be added to a phone's home screen and opens like an app.
 
-Photos stay private to each student's account. The **[Privacy](https://frontend-dev-34b96cab.up.railway.app/privacy)** page (linked in every page's footer) explains what SOLA stores, what goes to Claude, and how to ask for a copy or deletion. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public accessibility statement: [dev](https://frontend-dev-34b96cab.up.railway.app/accessibility), production: `<production URL>/accessibility` (added at release).
+Photos stay private to each student's account. The **[Privacy](https://sola-outfits.up.railway.app/privacy)** page (linked in every page's footer) explains what SOLA stores, what goes to Claude, and how to ask for a copy or deletion. The site follows Israeli Standard 5568 (WCAG 2.0 AA) and has a public [accessibility statement](https://sola-outfits.up.railway.app/accessibility).
 
-> **AI:** the deployed dev version uses the real Claude API, with daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
+> **AI:** both deployed versions, production and dev, use the real Claude API, with the same daily limits per student (8 outfit requests, 2 style analyses, 40 clothing suggestions). Tests, CI and local runs use a fake AI (`AI_FAKE=1`), never the paid API.
 
 ### Screenshots
 
