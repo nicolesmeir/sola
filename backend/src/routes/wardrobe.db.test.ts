@@ -11,7 +11,7 @@ import { aiCallsToday } from "../db/repos/ai-usage.js";
 import { addItem, deleteItem, DuplicatePhoto, hasPhoto, listItems, updateItem } from "../db/repos/wardrobe.js";
 import { DUPLICATE_PHOTO, photoSha256 } from "../domain/photo-hash.js";
 import { ensureProfile } from "../db/repos/profiles.js";
-import { createMemoryStorage, newPhotoKey } from "../storage/photos.js";
+import { createMemoryStorage, newPhotoKey, type PhotoStorage } from "../storage/photos.js";
 import { createTestDb, insertUser, TEST_DATABASE_URL, type TestDb } from "../test/db.js";
 import { WARDROBE_COPY } from "./wardrobe.js";
 
@@ -35,12 +35,12 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
   afterAll(async () => db?.cleanup());
 
   /** An app with the given tagger (or none) and counters. */
-  const appWith = (tagger: ClothingTagger | null, opts: { tagGlobalDailyLimit?: number; aiTestCounters?: boolean } = {}) =>
+  const appWith = (tagger: ClothingTagger | null, opts: { tagGlobalDailyLimit?: number; aiTestCounters?: boolean; storage?: PhotoStorage } = {}) =>
     createApp({
       auth,
       db: db.app!,
       trustedOrigin: ORIGIN,
-      storage,
+      storage: opts.storage ?? storage,
       analyzer: createFakeStyleAnalyzer(),
       aiGlobalDailyLimit: 40,
       tagger,
@@ -335,14 +335,107 @@ describe.skipIf(!TEST_DATABASE_URL)("wardrobe + review (real Postgres, restricte
       expect((await uploadBytes(a, cookie, photo)).status).toBe(201);
     });
 
-    it("the same photo sent twice at the same moment: one is saved, the other refused, no stray file", async () => {
-      const a = app();
+    /** A counting fake tagger whose calls wait until `release()` (so an upload stays in flight). */
+    const heldTagger = () => {
+      const fake = createFakeClothingTagger();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const tagger: ClothingTagger & { calls: number } = {
+        calls: 0,
+        async tag(jpeg) {
+          tagger.calls++;
+          await gate;
+          return fake.tag(jpeg);
+        },
+      };
+      return { tagger, release };
+    };
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+      expect(check()).toBe(true);
+    };
+
+    it("the same photo sent twice at the same moment: [201, 409], one AI call, one row, one file", async () => {
+      const { tagger, release } = heldTagger();
+      const a = appWith(tagger);
       const { cookie, id } = await student(a, "Race");
-      const results = await Promise.all([uploadBytes(a, cookie, photo), uploadBytes(a, cookie, photo)]);
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-      expect(await (results.find((r) => r.status === 409)!).json()).toMatchObject({ code: DUPLICATE_PHOTO });
+      const first = uploadBytes(a, cookie, photo);
+      await until(() => tagger.calls === 1); // the first is being tagged, not saved yet
+      const second = await uploadBytes(a, cookie, photo); // refused at once by the in-progress guard
+      expect(second.status).toBe(409);
+      expect(await second.json()).toEqual({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO });
+      release();
+      expect((await first).status).toBe(201);
+      expect([(await first).status, second.status]).toEqual([201, 409]);
+      expect(tagger.calls).toBe(1);
       expect(await listItems(db.app!, id)).toHaveLength(1);
       expect(keysOf(id)).toHaveLength(1);
+    });
+
+    it("another student uploading the same photo at the same moment isn't blocked (both 201)", async () => {
+      const { tagger, release } = heldTagger();
+      const a = appWith(tagger);
+      const maya = await student(a, "Maya");
+      const noa = await student(a, "Noa");
+      const mine = uploadBytes(a, maya.cookie, photo);
+      await until(() => tagger.calls === 1);
+      const hers = uploadBytes(a, noa.cookie, photo);
+      await until(() => tagger.calls === 2); // her upload got past the guard while Maya's is in flight
+      release();
+      expect([(await mine).status, (await hers).status]).toEqual([201, 201]);
+      expect(await listItems(db.app!, maya.id)).toHaveLength(1);
+      expect(await listItems(db.app!, noa.id)).toHaveLength(1);
+    });
+
+    it("a failed upload (storage down) leaves no row or file and doesn't block a retry of the same photo", async () => {
+      let failNext = true;
+      const flaky: PhotoStorage = {
+        ...storage,
+        async put(key, jpeg) {
+          if (failNext) {
+            failNext = false;
+            throw new Error("bucket unavailable");
+          }
+          return storage.put(key, jpeg);
+        },
+      };
+      const a = appWith(createFakeClothingTagger(), { storage: flaky });
+      const { cookie, id } = await student(a, "Flaky");
+      const failed = await uploadBytes(a, cookie, photo);
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      expect(await listItems(db.app!, id)).toHaveLength(0);
+      expect(keysOf(id)).toHaveLength(0);
+      expect((await uploadBytes(a, cookie, photo)).status).toBe(201); // the guard was released
+      expect(await listItems(db.app!, id)).toHaveLength(1);
+    });
+
+    it("a tagger that throws still saves the piece untagged, and releases the guard", async () => {
+      const broken: ClothingTagger = { tag: async () => Promise.reject(new Error("model crashed")) };
+      const a = appWith(broken);
+      const { cookie } = await student(a, "Broken");
+      expect((await uploadBytes(a, cookie, photo)).status).toBe(201);
+      expect((await uploadBytes(a, cookie, photo)).status).toBe(409); // now a real duplicate, not a stuck guard
+    });
+
+    it("a duplicate caught only by the unique index gives back its tag slot", async () => {
+      // As if another server process saved the same photo while this upload was being tagged.
+      const fake = createFakeClothingTagger();
+      let studentId = "";
+      const racing: ClothingTagger = {
+        async tag(jpeg) {
+          await addItem(db.app!, studentId, { imagePath: newPhotoKey("wardrobe", studentId), category: "top", colors: ["cream"], name: "Tee", aiTagged: false, photoSha256: photoSha256(photo) }, 100);
+          return fake.tag(jpeg);
+        },
+      };
+      const a = appWith(racing);
+      const { cookie, id } = await student(a, "Index");
+      studentId = id;
+      const res = await uploadBytes(a, cookie, photo);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO });
+      expect(await aiCallsToday(db.app!, id, { feature: "tagging", test: false })).toBe(0); // refunded
+      expect(await listItems(db.app!, id)).toHaveLength(1); // the other process's piece
+      expect(keysOf(id)).toHaveLength(0); // this upload's file was removed
     });
 
     it("repo: the hash only counts for its own student, and pieces saved without one are never compared", async () => {
