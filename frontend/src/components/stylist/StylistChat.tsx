@@ -179,8 +179,8 @@ export function StylistChat({ name, onboardingDone, setupHref, status }: Props) 
                     <p className="mx-auto flex max-w-2xl items-start justify-center gap-1.5 text-[0.75rem] text-on-surface-variant">
                       <Icon name="info" size={16} className="mt-px shrink-0" />
                       <span>
-                        To create outfits, SOLA sends your request, clothing details and city to Anthropic (Claude), never your
-                        photos.{" "}
+                        For outfits, SOLA sends your request, clothing details, style answers and summary, and city to Anthropic
+                        (Claude). Your photos aren&apos;t sent for outfits.{" "}
                         <Link href="/privacy" className="whitespace-nowrap underline underline-offset-4 hover:text-blush-ink">
                           Privacy Policy
                         </Link>
