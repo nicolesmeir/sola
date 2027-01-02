@@ -27,9 +27,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  const { displayName, step } = await requireProfile();
+  const { displayName, step, user } = await requireProfile();
   return (
-    <ShellFrame account={<AccountMenu initial={initialOf(displayName)} name={displayName} />}>
+    <ShellFrame account={<AccountMenu initial={initialOf(displayName)} name={displayName} email={user.email} />}>
       {step !== "done" && (
         <div className="border-b border-blush/40 bg-blush-wash">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-margin-mobile py-3 lg:px-margin">
