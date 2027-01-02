@@ -1,6 +1,13 @@
 # Production smoke checks
 
-Quick, **read-only** checks that a deployed SOLA frontend is up and configured safely. Run them after every deploy to `dev` or `production`, and after any Railway change. They create no accounts, upload nothing and never call the AI, so they're safe for `production` and cost nothing.
+Quick, **read-only** checks that a deployed SOLA frontend is up and configured safely. They cover two sites:
+
+| Site | URL |
+|---|---|
+| `production` | https://sola-outfits.up.railway.app |
+| `dev` | https://frontend-dev-34b96cab.up.railway.app |
+
+They send **only GET requests**: no accounts, no uploads and no AI calls. So they're safe for `production`, cost no AI budget, and never touch a student's data. Run them after every deploy and after any Railway change.
 
 They complement the [security checks after every deploy](DEPLOYMENT.md#security-checks-after-every-deploy-and-after-any-railway-change). They don't replace them.
 
@@ -8,7 +15,8 @@ They complement the [security checks after every deploy](DEPLOYMENT.md#security-
 
 | Check | Passes when |
 |---|---|
-| Public pages `/`, `/login`, `/signup`, `/accessibility` | each returns 200, shows SOLA and sends all 7 security headers (same list as `e2e/security-headers.spec.ts`) |
+| Public pages `/`, `/login`, `/signup`, `/privacy`, `/accessibility` | each returns 200, shows SOLA and sends all 7 security headers (same list as `e2e/security-headers.spec.ts`) |
+| Hidden from search engines (#87) | `robots.txt` says `Disallow: /` with no `Allow` line, and the home page says `noindex, nofollow`. This fails if `SEARCH_INDEXING` gets turned on during the pilot. |
 | 404 page | an unknown URL returns **404** with SOLA's own page and the security headers |
 | Signed-out redirect | `/stylist` without a session redirects to `/login` **on SOLA's own origin** (a redirect to another host, an `http://` downgrade or another port fails, even if the path is `/login`) |
 | Secure session cookie | `/session/expired` with a fake `__Secure-sola.session_token` asks the backend, gets 401, redirects to `/login` on SOLA's origin, and clears the cookie: empty value, **really expired** (`Max-Age=0` or an `Expires` date in the past; a cookie without either would survive as a session cookie) and `Secure; HttpOnly; SameSite=Lax; Path=/`. This also proves the frontend reaches the private backend. |
@@ -19,15 +27,25 @@ The first request wakes the services if Railway put them to sleep, which can tak
 
 ## How to run
 
-**Automatically after every `dev` deploy:** Railway reports each deploy to GitHub (the **Deployments** list). When a deploy of `sola / dev` succeeds, the **Smoke checks** workflow runs against the dev site by itself. A failed run shows a red ✗ next to that deploy's commit. At release, add `sola / production` and its URL to `.github/workflows/smoke.yml`.
+**Automatically after every deploy:** Railway reports each deploy to GitHub (the **Deployments** list). When a deploy of `sola / dev` or `sola / production` succeeds, the **Smoke checks** workflow runs against **that** site by itself. For production this starts with the next release (see the note below). A failed run shows a red ✗ next to that deploy's commit.
 
-**From GitHub (no setup):** Actions → **Smoke checks** → **Run workflow**, then enter the frontend URL. The default is `dev`. The workflow also runs on any pull request into `dev` that changes the checks.
+**Daily:** the workflow also runs every morning (07:17 UTC) against **both** sites, as monitoring between deploys. Each site is its own job, **Smoke checks (dev)** and **Smoke checks (production)**, so one failing doesn't hide the other. A scheduled run wakes a sleeping service once a day, which costs a few seconds of compute.
 
-> GitHub only shows **Run workflow** once `.github/workflows/smoke.yml` is on the default branch (`main`). Until the next release, use the pull-request run or run it locally.
+Which sites each kind of run checks is decided by `scripts/smoke-targets.mjs`, which has its own tests.
+
+**From GitHub (no setup):** Actions → **Smoke checks** → **Run workflow**. Choose **both** (the default), **production** or **dev**, or type any other https frontend URL. The workflow also checks both sites on any pull request into `dev` that changes the checks.
+
+> **Until this workflow reaches `main` with the next release, production isn't checked automatically:**
+> - GitHub runs a deploy-triggered workflow from the file **at the deployed commit**. Production deploys from `main`, whose `smoke.yml` still ignores `sola / production`.
+> - **Run workflow** and the daily schedule run from the default branch (`main`), so they don't work yet either.
+> - **Dev** is checked after its deploys already, because dev deploys from `dev`, which has this file.
+>
+> Until then, check production by hand after each production deploy: `npm run smoke -- https://sola-outfits.up.railway.app`.
 
 **Locally** (Node 24, no install needed):
 
 ```bash
+npm run smoke -- https://sola-outfits.up.railway.app
 npm run smoke -- https://frontend-dev-34b96cab.up.railway.app
 # or
 SMOKE_URL=https://frontend-dev-34b96cab.up.railway.app node scripts/smoke.mjs
@@ -53,6 +71,8 @@ The script can only see the site from the outside, and only the addresses you gi
 
 | Date | Environment | Result | Run |
 |---|---|---|---|
+| 2026-12-31 | `production` (https://sola-outfits.up.railway.app), first run after the release | ✅ 10/10 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52966406981/job/163991561838) |
+| 2026-12-31 | `dev` (https://frontend-dev-34b96cab.up.railway.app) | ✅ 10/10 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52966406981/job/163991562133) |
 | 2026-12-27 | `dev` (https://frontend-dev-34b96cab.up.railway.app) | ✅ 8/8 passed | [workflow run](https://github.com/nicolesmeir/sola/actions/runs/52096620209/job/161087639407) |
 
 Details of the 2026-12-27 `dev` run:

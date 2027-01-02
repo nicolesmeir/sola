@@ -1,49 +1,86 @@
 name: Smoke checks
 
-# Read-only checks against a deployed frontend (scripts/smoke.mjs, docs/SMOKE_CHECKS.md).
-# They create no accounts and never call the AI, so they're safe for production too.
+# Read-only checks against the deployed sites (scripts/smoke.mjs, docs/SMOKE_CHECKS.md):
+# dev (https://frontend-dev-34b96cab.up.railway.app) and production (https://sola-outfits.up.railway.app).
+# Only GET requests: they create no accounts, upload nothing and never call the AI, so they cost
+# nothing and are safe for production. Which sites each run checks: scripts/smoke-targets.mjs.
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "Which site to check"
+        type: choice
+        options: [both, production, dev]
+        default: both
       url:
-        description: "Frontend URL to check (https://...)"
-        required: true
-        default: "https://frontend-dev-34b96cab.up.railway.app"
-  # Railway reports each deploy to GitHub; check the site as soon as a dev deploy succeeds.
+        description: "Or any other frontend URL (https://...). Leave empty to use the site above."
+        required: false
+        default: ""
+  # Railway reports each deploy to GitHub: check the site as soon as a dev or production deploy succeeds.
   deployment_status:
+  # Daily monitoring of both sites (09:17 Israel time in winter). Runs from the default branch.
+  schedule:
+    - cron: "17 7 * * *"
   pull_request:
     branches: [dev]
     paths:
       - "scripts/smoke.mjs"
       - "scripts/smoke.test.mjs"
+      - "scripts/smoke-targets.mjs"
+      - "scripts/smoke-targets.test.mjs"
       - ".github/workflows/smoke.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: smoke-${{ github.ref }}
+  # A dev deploy and a production deploy of the same commit don't cancel each other.
+  group: smoke-${{ github.event_name }}-${{ github.event.deployment.environment || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  smoke:
-    name: Smoke checks (deployed site)
+  targets:
+    name: Choose the sites to check
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # After a deploy, only for a successful deploy of Railway's `sola / dev` environment.
-    # Add `sola / production` with its URL at release.
-    if: >-
-      github.event_name != 'deployment_status' ||
-      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'sola / dev')
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.pick.outputs.targets }}
+      any: ${{ steps.pick.outputs.any }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
       - name: Unit tests for the checks
-        run: node --test scripts/smoke.test.mjs
+        run: node --test scripts/smoke.test.mjs scripts/smoke-targets.test.mjs
+      - name: Pick the sites
+        id: pick
+        # Event values go through env, never straight into the script.
+        env:
+          EVENT: ${{ github.event_name }}
+          DEPLOY_ENVIRONMENT: ${{ github.event.deployment.environment }}
+          DEPLOY_STATE: ${{ github.event.deployment_status.state }}
+          INPUT_TARGET: ${{ github.event.inputs.target }}
+          INPUT_URL: ${{ github.event.inputs.url }}
+        run: |
+          node scripts/smoke-targets.mjs | tee -a "$GITHUB_OUTPUT"
+
+  smoke:
+    name: Smoke checks (${{ matrix.name }})
+    needs: targets
+    if: needs.targets.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.targets.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
       - name: Run the smoke checks
         env:
-          # Deploy and pull_request runs check the dev environment; manual runs check the URL given.
-          SMOKE_URL: ${{ github.event.inputs.url || 'https://frontend-dev-34b96cab.up.railway.app' }}
+          SMOKE_URL: ${{ matrix.url }}
         run: node scripts/smoke.mjs
