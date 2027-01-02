@@ -110,6 +110,18 @@ test.describe("show or hide the password", () => {
       await expect(password).toHaveValue("my-secret-1");
     });
 
+    test(`${path}: the eye button is at least 44 × 44 px and sits inside the field`, async ({ page }) => {
+      await page.goto(path);
+      const eye = (await page.getByRole("button", { name: "Show password" }).boundingBox())!;
+      expect(eye.width).toBeGreaterThanOrEqual(44);
+      expect(eye.height).toBeGreaterThanOrEqual(44);
+      // The 48 px field still holds it, so the field looks the same.
+      const field = (await page.getByLabel("Password").locator("xpath=..").boundingBox())!;
+      expect(eye.y).toBeGreaterThanOrEqual(field.y - 1);
+      expect(eye.y + eye.height).toBeLessThanOrEqual(field.y + field.height + 1);
+      expect(eye.x + eye.width).toBeLessThanOrEqual(field.x + field.width + 1);
+    });
+
     test(`${path}: the eye button doesn't submit the form`, async ({ page }) => {
       await page.goto(path);
       await page.getByRole("button", { name: "Show password" }).click();
@@ -119,3 +131,16 @@ test.describe("show or hide the password", () => {
     });
   }
 });
+
+// Screenshots for the PR description (saved as a CI artifact): log in with the password shown.
+for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const) {
+  test(`screenshot: log in with the password shown (${name} ${width} px)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one set of screenshots is enough");
+    await page.setViewportSize({ width, height });
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("maya@example.test");
+    await page.getByLabel("Password").fill("my-secret-1");
+    await page.getByRole("button", { name: "Show password" }).click();
+    await page.screenshot({ path: `e2e-screenshots/pr92-login-${name}-${width}.png`, fullPage: true });
+  });
+}

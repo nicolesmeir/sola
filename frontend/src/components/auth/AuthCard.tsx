@@ -126,7 +126,7 @@ function PasswordField(props: { autoComplete: string; placeholder: string }) {
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-outline transition-colors hover:text-on-surface focus-visible:outline-2 focus-visible:outline-blush-deep"
+          className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-outline transition-colors hover:text-on-surface focus-visible:outline-2 focus-visible:outline-blush-deep"
         >
           <Icon name={visible ? "visibility_off" : "visibility"} size={20} />
           {/* Named by text, not aria-label, so getByLabel("Password") still finds only the input. */}
