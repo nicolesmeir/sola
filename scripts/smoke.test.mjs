@@ -6,9 +6,12 @@ import {
   baseUrl,
   cookieExpired,
   cookieProblems,
+  indexingProblems,
   missingSecurityHeaders,
   parseSetCookie,
+  PUBLIC_PAGES,
   redirectsTo,
+  robotsMeta,
   SECURITY_HEADERS,
 } from "./smoke.mjs";
 
@@ -110,4 +113,32 @@ test("only https base URLs are accepted, trimmed to the origin", () => {
   assert.equal(baseUrl("https://frontend.example/some/path?x=1"), "https://frontend.example");
   assert.throws(() => baseUrl("http://frontend.example"), /https/);
   assert.throws(() => baseUrl("not a url"));
+});
+
+test("the public pages include the privacy page", () => {
+  assert.deepEqual(PUBLIC_PAGES, ["/", "/login", "/signup", "/privacy", "/accessibility"]);
+});
+
+test("reads the robots meta tag in any attribute order", () => {
+  assert.equal(robotsMeta('<head><meta name="robots" content="noindex, nofollow"/></head>'), "noindex, nofollow");
+  assert.equal(robotsMeta("<meta content='index, follow' name='robots'>"), "index, follow");
+  assert.equal(robotsMeta('<meta name="description" content="SOLA">'), null);
+});
+
+test("a site hidden from search engines passes the indexing check", () => {
+  assert.deepEqual(indexingProblems("User-Agent: *\nDisallow: /\n", "noindex, nofollow"), []);
+});
+
+test("an indexable site fails the indexing check, with each reason", () => {
+  const indexable = "User-Agent: *\nAllow: /\nDisallow: /stylist\n";
+  assert.deepEqual(indexingProblems(indexable, "index, follow"), [
+    "robots.txt doesn't say Disallow: /",
+    "robots.txt has an Allow line",
+    "the page isn't marked noindex",
+    "the page isn't marked nofollow",
+  ]);
+  assert.deepEqual(indexingProblems("User-Agent: *\nDisallow: /\n", null), [
+    "the page isn't marked noindex",
+    "the page isn't marked nofollow",
+  ]);
 });
