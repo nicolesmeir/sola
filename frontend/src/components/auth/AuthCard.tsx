@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useId, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { AuthState } from "@/app/(auth)/actions";
 
@@ -75,12 +75,8 @@ export function AuthCard({ mode, action }: Props) {
           placeholder="you@email.com"
           defaultValue={state?.values?.email}
         />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
+        <PasswordField
           autoComplete={isSignup ? "new-password" : "current-password"}
-          icon="lock"
           placeholder={isSignup ? "At least 8 characters" : "••••••••"}
         />
 
@@ -113,22 +109,56 @@ export function AuthCard({ mode, action }: Props) {
   );
 }
 
+/** The password field, with a button to show or hide what she typed (handy on a phone). */
+function PasswordField(props: { autoComplete: string; placeholder: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <Field
+      label="Password"
+      name="password"
+      type={visible ? "text" : "password"}
+      icon="lock"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      {...props}
+      trailing={
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-outline transition-colors hover:text-on-surface focus-visible:outline-2 focus-visible:outline-blush-deep"
+        >
+          <Icon name={visible ? "visibility_off" : "visibility"} size={20} />
+          {/* Named by text, not aria-label, so getByLabel("Password") still finds only the input. */}
+          <span className="sr-only">{visible ? "Hide password" : "Show password"}</span>
+        </button>
+      }
+    />
+  );
+}
+
 function Field({
   label,
   icon,
+  trailing,
   ...input
-}: { label: string; icon: string } & React.ComponentProps<"input">) {
+}: { label: string; icon: string; trailing?: React.ReactNode } & React.ComponentProps<"input">) {
+  const id = useId();
   return (
-    <label className="block">
-      <span className="label-caps text-on-surface-variant">{label}</span>
+    <div>
+      <label htmlFor={id} className="label-caps block text-on-surface-variant">
+        {label}
+      </label>
       <span className="mt-2 flex h-12 items-center gap-3 rounded-lg border border-transparent bg-surface-container-low px-4 focus-within:border-blush-deep focus-within:ring-1 focus-within:ring-blush-deep">
         <Icon name={icon} size={18} className="text-outline" />
         <input
+          id={id}
           required
           className="w-full bg-transparent text-body-md outline-none placeholder:text-outline placeholder:italic"
           {...input}
         />
+        {trailing}
       </span>
-    </label>
+    </div>
   );
 }
