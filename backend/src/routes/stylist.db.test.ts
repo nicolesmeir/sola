@@ -226,16 +226,43 @@ describe.skipIf(!TEST_DATABASE_URL)("AI stylist (real Postgres, restricted role)
       for (const bad of [{}, { city: "X", lat: 91, lon: 0 }, { city: "", lat: 1, lon: 1 }, { city: "X", lat: 1, lon: 1, extra: 1 }]) {
         expect((await call(a, s.cookie, "/api/profile/location", { method: "PUT", body: bad })).status, JSON.stringify(bad)).toBe(400);
       }
-      await call(a, s.cookie, "/api/profile/location", { method: "PUT", body: { city: "Haifa, Israel", lat: 32.8, lon: 34.99 } });
-      expect(((await (await call(a, s.cookie, "/api/stylist")).json()) as Json).location).toEqual({ city: "Haifa, Israel", lat: 32.8, lon: 34.99 });
-      await call(a, s.cookie, "/api/profile/location", { method: "PUT", body: { clear: true } });
-      expect(((await (await call(a, s.cookie, "/api/stylist")).json()) as Json).location).toBeNull();
+      expect(((await (await call(a, s.cookie, "/api/stylist")).json()) as Json).today).toBeNull(); // no city yet
+      const saved = (await (await call(a, s.cookie, "/api/profile/location", { method: "PUT", body: { city: "Haifa, Israel", lat: 32.8, lon: 34.99 } })).json()) as Json;
+      expect(saved.today).toMatchObject({ minC: 14, maxC: 21, conditions: "partly cloudy" }); // shown right after choosing
+      const status = (await (await call(a, s.cookie, "/api/stylist")).json()) as Json;
+      expect(status.location).toEqual({ city: "Haifa, Israel", lat: 32.8, lon: 34.99 });
+      expect(status.today).toMatchObject({ minC: 14, maxC: 21, conditions: "partly cloudy" });
+      const cleared = (await (await call(a, s.cookie, "/api/profile/location", { method: "PUT", body: { clear: true } })).json()) as Json;
+      expect(cleared).toEqual({ location: null, today: null });
+      const after = (await (await call(a, s.cookie, "/api/stylist")).json()) as Json;
+      expect(after.location).toBeNull();
+      expect(after.today).toBeNull();
       expect(((await (await call(a, s.cookie, "/api/weather/places?q=Tel")).json()) as Json).places[0].name).toBe("Tel Aviv");
       expect(((await (await call(a, s.cookie, "/api/weather/places?q=T")).json()) as Json).places).toEqual([]);
     });
   });
 
   describe("cross-account isolation", () => {
+    it("today's weather follows each student's own city", async () => {
+      const asked: number[][] = [];
+      const fake = createFakeWeatherClient();
+      const spyWeather = { ...fake, forecast: async (lat: number, lon: number) => (asked.push([lat, lon]), fake.forecast(lat, lon)) };
+      const a = createApp({
+        auth, db: db.app!, trustedOrigin: ORIGIN, storage, analyzer: null, aiGlobalDailyLimit: 40, tagger: null,
+        tagGlobalDailyLimit: 400, aiTestCounters: false, stylist: null, weather: spyWeather, outfitGlobalDailyLimit: 60,
+      });
+      const maya = await student(a);
+      const noa = await student(a);
+      await call(a, maya.cookie, "/api/profile/location", { method: "PUT", body: { city: "Haifa, Israel", lat: 32.8, lon: 34.99 } });
+      asked.length = 0;
+      expect(((await (await call(a, noa.cookie, "/api/stylist")).json()) as Json).today).toBeNull();
+      expect(asked).toEqual([]); // Noa has no city: Maya's city is never used for her
+      await call(a, noa.cookie, "/api/profile/location", { method: "PUT", body: { city: "Eilat, Israel", lat: 29.56, lon: 34.95 } });
+      asked.length = 0;
+      await call(a, maya.cookie, "/api/stylist");
+      expect(asked).toEqual([[32.8, 34.99]]);
+    });
+
     it("a student can't select another student's outfit, and the agent only sees her own pieces", async () => {
       let seen: string[] = [];
       const spy: Stylist = {

@@ -28,11 +28,12 @@ import { getLocation, getProfile, setLocation } from "../db/repos/profiles.js";
 import { listItems } from "../db/repos/wardrobe.js";
 import { MAX_EXPLANATION, MAX_REQUEST_LENGTH, USER_DAILY_OUTFIT_REQUESTS, validateOutfits } from "../domain/outfits.js";
 import { styleInputHash } from "../domain/style-summary.js";
+import { todayAndRequestsLeft } from "../domain/stylist-status.js";
 import { clampText } from "../domain/text.js";
 import { missingForOutfits, type Category } from "../domain/wardrobe.js";
 import { safeErrorSummary } from "../log.js";
 import type { PhotoStorage } from "../storage/photos.js";
-import type { WeatherClient } from "../weather/weather.js";
+import { todayForecast, type WeatherClient } from "../weather/weather.js";
 
 export type StylistDeps = {
   db: TxDb;
@@ -89,10 +90,18 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
   app.get("/api/stylist", async (c) => {
     const userId = c.get("user").id;
     const items = await listItems(db, userId);
+    const location = await getLocation(db, userId);
+    // Today's weather for her own saved city (or null; Open-Meteo only, no AI call) and her
+    // remaining requests, looked up at the same time so the weather never delays the page.
+    const lookups = await todayAndRequestsLeft({
+      today: () => todayForecast(weather, location),
+      requestsLeft: () => requestsLeft(userId),
+    });
     return c.json({
       available: stylist !== null,
-      location: await getLocation(db, userId),
-      requestsLeft: await requestsLeft(userId),
+      location,
+      today: lookups.today,
+      requestsLeft: lookups.requestsLeft,
       missingForOutfits: missingForOutfits(items.map((i) => i.category)),
     });
   });
@@ -114,7 +123,7 @@ export function stylistRoutes({ db, storage, stylist, weather, outfitGlobalDaily
     if (!parsed.success) return c.json({ error: "Please choose a city from the list." }, 400);
     const loc = "clear" in parsed.data ? null : parsed.data;
     await setLocation(db, c.get("user").id, loc);
-    return c.json({ location: loc });
+    return c.json({ location: loc, today: await todayForecast(weather, loc) });
   });
 
   app.post("/api/stylist/outfits", async (c) => {

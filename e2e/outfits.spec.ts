@@ -68,7 +68,15 @@ test("set a city, ask in your own words, get weather-aware collages, select one"
   await page.getByRole("button", { name: "Add city" }).click();
   await page.getByLabel("Your city").fill("Tel");
   await page.getByRole("button", { name: "Tel Aviv, Israel" }).click();
-  await expect(page.getByText("Weather for Tel Aviv, Israel")).toBeVisible();
+  // Today's weather right after choosing the city: "14–21°C · Partly cloudy · Tel Aviv, Israel · Change".
+  await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
+  await expect(page.getByText("Tel Aviv, Israel", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open-Meteo.com", exact: true })).toHaveAttribute("href", "https://open-meteo.com/");
+  await expect(page.getByRole("link", { name: "CC BY 4.0", exact: true })).toHaveAttribute("href", "https://creativecommons.org/licenses/by/4.0/");
+  // And after a reload, from GET /api/stylist.
+  await page.reload();
+  await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
 
   await box(page).fill("I have two seminars tomorrow and it might rain. Give me two options?");
   await page.keyboard.press("Enter");
@@ -204,6 +212,20 @@ test("the stylist with outfits has no WCAG 2.0 A/AA violations", async ({ page }
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
 });
+
+// Screenshots for the PR description (saved as a CI artifact): the stylist start screen with today's weather.
+for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const) {
+  test(`screenshot: stylist weather line (${name} ${width} px)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one set of screenshots is enough");
+    await onboarded(page);
+    await page.getByRole("button", { name: "Add city" }).click();
+    await page.getByLabel("Your city").fill("Tel");
+    await page.getByRole("button", { name: "Tel Aviv, Israel" }).click();
+    await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `e2e-screenshots/pr95-stylist-weather-${name}-${width}.png` });
+  });
+}
 
 // Screenshots for the PR description (saved as a CI artifact): the stylist start screen with the privacy line.
 for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const) {

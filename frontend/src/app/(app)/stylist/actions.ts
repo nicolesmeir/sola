@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/api/backend";
 import { SESSION_EXPIRED_PATH } from "@/lib/onboarding/guard";
-import type { Place, StylistAnswer, WeatherLocation } from "@/lib/stylist/types";
+import type { Place, StylistAnswer, TodayWeather, WeatherLocation } from "@/lib/stylist/types";
 
 /** The AI stylist. The backend checks the session, onboarding, limits and every outfit again. */
 const GENERIC = "Something went wrong. Please try again.";
@@ -46,9 +46,12 @@ export async function searchPlaces(query: string): Promise<{ places: Place[] } |
   return { error: typeof body?.error === "string" ? body.error : GENERIC };
 }
 
-export async function saveLocation(loc: WeatherLocation | null): Promise<{ location: WeatherLocation | null } | { error: string }> {
+export async function saveLocation(
+  loc: WeatherLocation | null,
+): Promise<{ location: WeatherLocation | null; today: TodayWeather | null } | { error: string }> {
   const res = await backendFetch("/api/profile/location", { method: "PUT", body: loc ?? { clear: true } }).catch(() => null);
   const body = res ? await bodyOf(res) : null;
-  if (res?.ok && body) return { location: (body.location as WeatherLocation | null) ?? null };
+  if (res?.ok && body)
+    return { location: (body.location as WeatherLocation | null) ?? null, today: (body.today as TodayWeather | null) ?? null };
   return { error: typeof body?.error === "string" ? body.error : GENERIC };
 }
