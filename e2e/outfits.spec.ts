@@ -50,7 +50,15 @@ async function onboarded(page: Page) {
   await expect(page).toHaveURL(/\/stylist$/);
   await expect(page.getByText("8 outfit requests left today")).toBeVisible();
   // Told before anything goes to the AI provider (and that photos aren't sent).
-  await expect(page.getByText(/SOLA sends your message, your wardrobe's names, types and colors \(not your photos\)/)).toBeVisible();
+  // One short line that lists everything the stylist sends (style answers and summary included) and says
+  // photos aren't sent *for outfits* (the analysis and tagging do send photos; /privacy says so).
+  const note = page.getByText(
+    /For outfits, SOLA sends your request, clothing details, style answers and summary, and city to Anthropic\s+\(Claude\)\. Your photos aren't sent for outfits\./,
+  );
+  await expect(note).toBeVisible();
+  await expect(page.getByText(/never your photos/)).toHaveCount(0);
+  const policy = page.getByRole("link", { name: "Privacy Policy" });
+  await expect(policy).toHaveAttribute("href", "/privacy");
 }
 
 const box = (page: Page) => page.getByLabel("Describe your day, mood, or occasion");
@@ -216,5 +224,17 @@ for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844
     await expect(page.getByText("14–21°C · Partly cloudy")).toBeVisible();
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: `e2e-screenshots/pr95-stylist-weather-${name}-${width}.png` });
+  });
+}
+
+// Screenshots for the PR description (saved as a CI artifact): the stylist start screen with the privacy line.
+for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]] as const) {
+  test(`screenshot: stylist privacy line (${name} ${width} px)`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one set of screenshots is enough");
+    await onboarded(page);
+    await page.setViewportSize({ width, height });
+    await page.goto("/stylist");
+    await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+    await page.screenshot({ path: `e2e-screenshots/pr94-stylist-${name}-${width}.png` });
   });
 }
