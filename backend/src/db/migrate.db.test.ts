@@ -145,7 +145,7 @@ describe.skipIf(!TEST_DATABASE_URL)("0009_outerwear_types on an existing wardrob
       const before = (await client.query(snapshot)).rows;
 
       const result = await migrate(client);
-      expect(result.applied).toEqual(["0009_outerwear_types.sql"]);
+      expect(result.applied[0]).toBe("0009_outerwear_types.sql"); // then any later migrations
 
       // Every row, every column, unchanged: a trench coat saved as outerwear stays outerwear.
       expect((await client.query(snapshot)).rows).toEqual(before);
@@ -156,6 +156,75 @@ describe.skipIf(!TEST_DATABASE_URL)("0009_outerwear_types on an existing wardrob
       for (const bad of ["trench", "coat", "blazers", "Jacket", "scarves"]) {
         await expect(client.query(first, [bad]), bad).rejects.toThrow(/clothing_items_category_check/);
       }
+    } finally {
+      client.release();
+    }
+  });
+});
+
+/**
+ * 0010 on a wardrobe that already has pieces: migrated up to 0009 only, given pieces that have
+ * no photo hash (two with the same photo key, as in old data), then the real 0010 runs.
+ */
+describe.skipIf(!TEST_DATABASE_URL)("0010_wardrobe_photo_hash on an existing wardrobe", () => {
+  const schema = `test_${randomBytes(5).toString("hex")}`;
+  let pool: pg.Pool;
+  const admin = async (sql: string) => {
+    const c = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await c.connect();
+    try {
+      await c.query(sql);
+    } finally {
+      await c.end();
+    }
+  };
+
+  beforeAll(async () => {
+    await admin(`create schema ${schema}`);
+    pool = new pg.Pool({ connectionString: TEST_DATABASE_URL, options: `-c search_path=${schema}`, max: 2 });
+  });
+  afterAll(async () => {
+    await pool?.end();
+    await admin(`drop schema if exists ${schema} cascade`);
+  });
+
+  it("keeps every existing piece (no hash, never blocked), then allows one photo per student", { timeout: 120_000 }, async () => {
+    const all = await migrationFiles();
+    expect(all.filter((f) => f.startsWith("0010_"))).toEqual(["0010_wardrobe_photo_hash.sql"]);
+    const upTo9 = await mkdtemp(join(tmpdir(), "sola-migrations-"));
+    for (const f of all.filter((f) => f < "0010")) await writeFile(join(upTo9, f), await readFile(new URL(f, MIGRATIONS_DIR), "utf8"));
+
+    const client = await pool.connect();
+    try {
+      await migrate(client, { dir: pathToFileURL(`${upTo9}/`) });
+      const newUser = async (name: string) =>
+        (await client.query<{ id: string }>(`insert into "user" (name, email, "emailVerified") values ($1, $2, false) returning id`, [name, `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.test`])).rows[0].id;
+      const maya = await newUser("Maya");
+      const noa = await newUser("Noa");
+      const piece = (user: string, key: string, sha?: string) =>
+        client.query(
+          `insert into clothing_items (user_id, image_path, name, category, colors${sha ? ", photo_sha256" : ""}) values ($1, $2, 'Tee', 'top', '{cream}'${sha ? ", $3" : ""})`,
+          sha ? [user, key, sha] : [user, key],
+        );
+      for (const i of [0, 1, 2]) await piece(maya, `wardrobe/${maya}/${i}.jpg`);
+      const snapshot = "select id, user_id, image_path, name, category, colors, user_corrected, ai_tagged, created_at from clothing_items order by image_path";
+      const before = (await client.query(snapshot)).rows;
+
+      const result = await migrate(client);
+      expect(result.applied).toEqual(["0010_wardrobe_photo_hash.sql"]);
+
+      // Existing pieces: unchanged, no hash, and more of them can still be added without one.
+      expect((await client.query(snapshot)).rows).toEqual(before);
+      expect((await client.query("select count(*)::int as n from clothing_items where photo_sha256 is null")).rows[0].n).toBe(3);
+      await piece(maya, `wardrobe/${maya}/3.jpg`);
+
+      // New pieces: one photo per student; another student may have the same one.
+      const sha = "a".repeat(64);
+      await piece(maya, `wardrobe/${maya}/4.jpg`, sha);
+      await expect(piece(maya, `wardrobe/${maya}/5.jpg`, sha)).rejects.toThrow(/clothing_items_user_photo_sha256_key/);
+      await piece(noa, `wardrobe/${noa}/0.jpg`, sha);
+      // Only real SHA-256 hex is stored.
+      await expect(piece(noa, `wardrobe/${noa}/1.jpg`, "not-a-hash")).rejects.toThrow(/clothing_items_photo_sha256_check/);
     } finally {
       client.release();
     }

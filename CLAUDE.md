@@ -48,7 +48,7 @@ Keep this flow fast and working end-to-end at all times — it's what the pilot 
 
 ## Data model (starting point)
 - **User** — id, email, auth info, created_at
-- **ClothingItem** — id, user_id, image_url, (processed/background-removed image_url), category (top, bottom, dress, outerwear, trench_coat, blazer, jacket, shoes, bag, accessory, scarf), color(s), optional tags (style, season, formality), ai_confidence, user_corrected (bool)
+- **ClothingItem** — id, user_id, image_url, (processed/background-removed image_url), category (top, bottom, dress, outerwear, trench_coat, blazer, jacket, shoes, bag, accessory, scarf), color(s), optional tags (style, season, formality), ai_confidence, user_corrected (bool), photo_sha256 (SHA-256 of the uploaded photo bytes; one photo per student, never compared across students. Limits: only the exact same bytes are caught, so a copy from another device or browser, or an edited or cropped photo, isn't; pieces from before 0010 have no hash and aren't covered, with no backfill)
 - **StyleProfile** — user_id, questionnaire answers, inspiration image URLs, AI-derived summary (styles, palettes, typical combinations)
 - **Outfit** — id, user_id, item_ids[], occasion, request text, explanation, collage_url, created_at, selected (bool)
 - **ChatMessage** — id, user_id, role, content, linked outfit_ids

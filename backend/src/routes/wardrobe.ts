@@ -14,8 +14,9 @@ import { AiBudgetExhausted } from "../ai/spend-guard.js";
 import { refundAiCall, reserveAiCall, type TxDb, type Usage } from "../db/repos/ai-usage.js";
 import { recordEvent } from "../db/repos/events.js";
 import { advanceOnboarding, getProfile } from "../db/repos/profiles.js";
-import { addItem, countItems, deleteItem, listItems, updateItem, type WardrobeItem } from "../db/repos/wardrobe.js";
+import { addItem, countItems, deleteItem, DuplicatePhoto, hasPhoto, listItems, updateItem, type WardrobeItem } from "../db/repos/wardrobe.js";
 import { ONBOARDING_ORDER, type OnboardingStep } from "../domain/onboarding.js";
+import { DUPLICATE_PHOTO, photoSha256 } from "../domain/photo-hash.js";
 import {
   CATEGORIES,
   COLORS,
@@ -48,6 +49,7 @@ export const WARDROBE_COPY = {
   notFound: "Item not found",
   tooFew: `Add at least ${MIN_WARDROBE_ITEMS} pieces with a type so SOLA can style you.`,
   invalid: "Please choose a type, 1 to 3 colors and a short name.",
+  duplicate: "This photo is already in My Wardrobe.",
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -75,6 +77,13 @@ export type Tagging = "tagged" | "off" | "limit" | "unrecognized" | "unavailable
 export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTestCounters }: WardrobeDeps) {
   const app = new Hono<Env>();
   const usage: Usage = { feature: "tagging", test: aiTestCounters };
+  // Photos being added right now, as `${userId}:${sha256}` (in this process): a second identical
+  // upload while the first is still running is refused at once, with no AI call and no file.
+  // Only the same student and the same photo; the unique index is the final safeguard.
+  const uploadsInFlight = new Set<string>();
+  /** Removes the stored file of a refused upload. The log line carries no user, key or hash. */
+  const cleanUp = (key: string) =>
+    storage.delete(key).catch((err) => console.error(`[storage] cleanup after a refused upload failed: ${safeErrorSummary(err)}`));
 
   async function stepOf(userId: string): Promise<OnboardingStep | null> {
     return (await getProfile(db, userId))?.onboardingStep ?? null;
@@ -115,56 +124,90 @@ export function wardrobeRoutes({ db, storage, tagger, tagGlobalDailyLimit, aiTes
     }
     if (!(file instanceof File)) return c.json({ error: "Please choose a photo to upload." }, 400);
 
-    let jpeg: Buffer;
-    try {
-      jpeg = await normalizeUpload(new Uint8Array(await file.arrayBuffer()));
-    } catch (err) {
-      if (err instanceof ImageRejected) return c.json({ error: err.message }, 400);
-      throw err;
-    }
+    // The same photo twice: refused before any re-encoding, AI tagging or storage (so it
+    // costs nothing). Only her own pieces count, so two students never block each other.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sha256 = photoSha256(bytes);
+    if (await hasPhoto(db, userId, sha256)) return c.json({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO }, 409);
 
-    // AI tagging with the same safeguards as style analysis (daily limits, no refund for
-    // billed answers). Any problem just means the student picks the type herself.
-    let tags: ClothingTags | null = null;
-    let tagging: Tagging = "off";
-    if (tagger) {
-      const slot = await reserveAiCall(db, userId, { user: USER_DAILY_TAGS, global: tagGlobalDailyLimit }, usage);
-      if (!slot.ok) tagging = "limit";
-      else {
-        try {
-          const result = await tagger.tag(await forAnalysis(jpeg));
-          if (result.kind === "tags") {
-            tags = result.tags;
-            tagging = "tagged";
-          } else tagging = "unrecognized";
-        } catch (err) {
-          await refundAiCall(db, userId, slot.day, usage);
-          if (err instanceof AiBudgetExhausted) {
-            console.error(`[ai] tagging paused: ${err.reason}`);
-            tagging = "paused";
-          } else {
-            if (!(err instanceof TaggingUnavailable)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
-            tagging = "unavailable";
+    const inFlight = `${userId}:${sha256}`;
+    if (uploadsInFlight.has(inFlight)) return c.json({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO }, 409);
+    uploadsInFlight.add(inFlight);
+    try {
+      let jpeg: Buffer;
+      try {
+        jpeg = await normalizeUpload(bytes);
+      } catch (err) {
+        if (err instanceof ImageRejected) return c.json({ error: err.message }, 400);
+        throw err;
+      }
+
+      // AI tagging with the same safeguards as style analysis (daily limits, no refund for
+      // billed answers). Any problem just means the student picks the type herself.
+      let tags: ClothingTags | null = null;
+      let tagging: Tagging = "off";
+      let slotDay: string | null = null; // a reserved tag slot not yet refunded
+      if (tagger) {
+        const slot = await reserveAiCall(db, userId, { user: USER_DAILY_TAGS, global: tagGlobalDailyLimit }, usage);
+        if (!slot.ok) tagging = "limit";
+        else {
+          slotDay = slot.day;
+          try {
+            const result = await tagger.tag(await forAnalysis(jpeg));
+            if (result.kind === "tags") {
+              tags = result.tags;
+              tagging = "tagged";
+            } else tagging = "unrecognized";
+          } catch (err) {
+            await refundAiCall(db, userId, slot.day, usage);
+            slotDay = null;
+            if (err instanceof AiBudgetExhausted) {
+              console.error(`[ai] tagging paused: ${err.reason}`);
+              tagging = "paused";
+            } else {
+              if (!(err instanceof TaggingUnavailable)) console.error(`[ai] tagging failed: ${safeErrorSummary(err)}`);
+              tagging = "unavailable";
+            }
           }
         }
       }
-    }
 
-    const key = newPhotoKey("wardrobe", userId);
-    await storage.put(key, jpeg);
-    const item = await addItem(
-      db,
-      userId,
-      { imagePath: key, category: tags?.category ?? null, colors: tags?.colors ?? [], name: tags?.name ?? "", aiTagged: tags !== null },
-      MAX_WARDROBE_ITEMS,
-    );
-    if (!item) {
-      await storage.delete(key).catch(() => {});
-      return c.json({ error: WARDROBE_COPY.full }, 409);
+      const key = newPhotoKey("wardrobe", userId);
+      try {
+        await storage.put(key, jpeg);
+      } catch (err) {
+        await cleanUp(key); // in case a partial write was left behind
+        throw err;
+      }
+      let item: WardrobeItem | null;
+      try {
+        item = await addItem(
+          db,
+          userId,
+          { imagePath: key, category: tags?.category ?? null, colors: tags?.colors ?? [], name: tags?.name ?? "", aiTagged: tags !== null, photoSha256: sha256 },
+          MAX_WARDROBE_ITEMS,
+        );
+      } catch (err) {
+        await cleanUp(key);
+        // Caught only by the database's unique index (e.g. another server process had it in
+        // flight): one piece is kept, and this upload's tag slot is given back.
+        if (err instanceof DuplicatePhoto) {
+          if (slotDay) await refundAiCall(db, userId, slotDay, usage);
+          return c.json({ error: WARDROBE_COPY.duplicate, code: DUPLICATE_PHOTO }, 409);
+        }
+        throw err;
+      }
+      if (!item) {
+        await cleanUp(key);
+        return c.json({ error: WARDROBE_COPY.full }, 409);
+      }
+      // Pilot metrics: onboarding uploads and setup time (first → 10th upload).
+      await recordEvent(db, userId, "item_uploaded", { count: await countItems(db, userId), tagging });
+      return c.json({ item: await view(item), tagging }, 201);
+    } finally {
+      // Always released, so a failure (bad image, tagging, storage or database) never blocks a retry.
+      uploadsInFlight.delete(inFlight);
     }
-    // Pilot metrics: onboarding uploads and setup time (first → 10th upload).
-    await recordEvent(db, userId, "item_uploaded", { count: await countItems(db, userId), tagging });
-    return c.json({ item: await view(item), tagging }, 201);
   });
 
   app.patch("/api/wardrobe/:id", async (c) => {
